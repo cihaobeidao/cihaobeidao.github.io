@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Slack 年度总结</title>
+<style>
+  :root {
+    --aub: #4A154B; --aub-dark: #350d36; --ink: #1D1C1D; --muted: #616061; --line: #DDDDDD;
+    --blue: #36C5F0; --green: #2EB67D; --yellow: #ECB22E; --red: #E01E5A; --link: #1264A3;
+    --dark: #1A1D21; --dark-2: #222529; --dark-ink: #D1D2D3;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #19171a; color: var(--ink);
+    font-family: Lato, -apple-system, BlinkMacSystemFont, "Helvetica Neue", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  #stage { position: fixed; inset: 0; display: grid; place-items: center; }
+  #deck { position: relative; width: min(100vw, calc(100vh * 9 / 16)); height: min(100vh, calc(100vw * 16 / 9)); overflow: hidden; }
+  @media (min-aspect-ratio: 10/16) { #deck { border-radius: 16px; height: 94vh; width: calc(94vh * 9 / 16); box-shadow: 0 20px 60px rgba(0,0,0,.5); } }
+  .bars { position: absolute; top: 14px; left: 14px; right: 14px; display: flex; gap: 4px; z-index: 20; }
+  .bars i { flex: 1; height: 3px; border-radius: 2px; background: var(--track, rgba(255,255,255,.35)); overflow: hidden; }
+  .bars i b { display: block; height: 100%; width: 0; background: var(--fill, #fff); }
+  .card { position: absolute; inset: 0; padding: 62px 28px 34px; display: flex; flex-direction: column;
+    opacity: 0; pointer-events: none; transition: opacity .35s ease; background: var(--bg); color: var(--fg); }
+  .card.on { opacity: 1; pointer-events: auto; }
+  .kicker { font-size: 14px; font-weight: 700; letter-spacing: .04em; color: var(--kick, inherit); opacity: .85; }
+  h2 { font-size: 29px; line-height: 1.22; font-weight: 900; margin-top: 10px; }
+  h2 .hl { color: var(--accent); }
+  .big { font-size: 92px; line-height: 1; font-weight: 900; letter-spacing: -.03em; margin: 20px 0 6px; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .sub { font-size: 17px; line-height: 1.5; font-weight: 600; }
+  .foot { margin-top: auto; font-size: 12.5px; line-height: 1.5; opacity: .7; }
+  .grow { flex: 1; display: flex; flex-direction: column; justify-content: flex-start; padding-top: 28px; }
+  .intro { padding-top: 22%; }
+  .reveal > * { opacity: 0; transform: translateY(12px); transition: opacity .5s ease, transform .5s ease; }
+  .card.on .reveal > * { opacity: 1; transform: none; }
+  .card.on .reveal > *:nth-child(2) { transition-delay: .12s; } .card.on .reveal > *:nth-child(3) { transition-delay: .24s; }
+  .card.on .reveal > *:nth-child(4) { transition-delay: .36s; } .card.on .reveal > *:nth-child(5) { transition-delay: .48s; }
+  .card.on .reveal > *:nth-child(6) { transition-delay: .6s; }
+  .still .card, .still .card *, .still .reveal > * { transition: none !important; }
+
+  /* Slack-like panels */
+  .panel { border-radius: 10px; overflow: hidden; margin-top: 22px; box-shadow: 0 1px 3px rgba(0,0,0,.12), 0 8px 24px rgba(0,0,0,.12); }
+  .panel-head { padding: 12px 16px; font-size: 15px; font-weight: 900; display: flex; align-items: center; justify-content: space-between; }
+  .sidebar { background: var(--aub); color: #fff; }
+  .sidebar .panel-head { border-bottom: 1px solid rgba(255,255,255,.15); }
+  .sidebar ul { list-style: none; padding: 8px 0 10px; }
+  .sidebar li { display: flex; align-items: center; gap: 8px; padding: 7px 16px; font-size: 17px; color: rgba(255,255,255,.8); }
+  .sidebar li .hash { font-weight: 400; opacity: .7; width: 14px; }
+  .sidebar li .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sidebar li.top { background: var(--link); color: #fff; font-weight: 900; }
+  .badge { background: var(--red); color: #fff; font-size: 12px; font-weight: 900; border-radius: 9px; padding: 2px 7px; font-variant-numeric: tabular-nums; }
+  .dmlist { background: #fff; color: var(--ink); }
+  .dmlist .panel-head { border-bottom: 1px solid var(--line); }
+  .dmlist ul { list-style: none; padding: 6px 0; }
+  .dmlist li { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 9px 16px; }
+  .av { width: 40px; height: 40px; border-radius: 8px; display: grid; place-items: center; color: #fff; font-weight: 900; font-size: 17px; position: relative; }
+  .av.sm { width: 22px; height: 22px; border-radius: 5px; font-size: 10px; }
+  .dot { position: absolute; right: -3px; bottom: -3px; width: 13px; height: 13px; border-radius: 50%; background: var(--green); border: 3px solid #fff; }
+  .dmlist .nm { font-size: 17px; font-weight: 900; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dmlist .meta { font-size: 13px; color: var(--muted); }
+  .dmlist li:first-child { background: #F8F8F8; }
+  .dmlist li:first-child .nm { font-size: 20px; }
+  .reacts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 26px; }
+  .react { display: inline-flex; align-items: center; gap: 8px; border-radius: 24px; padding: 8px 16px 8px 12px; background: #fff; border: 1.5px solid var(--line); color: var(--ink); font-weight: 900; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .react .g { font-size: 28px; line-height: 1; }
+  .react.top { background: #E8F5FA; border-color: var(--link); color: var(--link); font-size: 22px; padding: 12px 22px 12px 16px; }
+  .react.top .g { font-size: 52px; }
+  .react .code { font-size: 13px; font-weight: 700; }
+  .codes { margin-top: 16px; font-size: 13px; line-height: 1.6; opacity: .85; display: flex; flex-wrap: wrap; gap: 2px 12px; }
+  .h-emoji { font-size: 44px; line-height: 1.2; }
+  .msg { background: var(--dark-2); color: var(--dark-ink); border-radius: 10px; padding: 16px; margin-top: 22px; display: grid; grid-template-columns: 40px 1fr; gap: 12px; }
+  .msg .who { font-weight: 900; color: #fff; font-size: 16px; }
+  .msg .when { font-size: 12px; color: #ABABAD; font-weight: 400; margin-left: 6px; }
+  .msg .body { font-size: 17px; line-height: 1.5; margin-top: 4px; word-break: break-word; }
+  .msg .body .mention { background: rgba(29,155,209,.2); color: #1D9BD1; border-radius: 3px; padding: 0 2px; }
+  .msg .thread { display: flex; align-items: center; gap: 6px; margin-top: 12px; }
+  .msg .thread b { color: #1D9BD1; font-size: 15px; }
+  .msg .thread span { font-size: 12px; color: #ABABAD; }
+  .chan-line { font-size: 15px; font-weight: 900; color: #fff; margin-top: 18px; }
+
+  .months { display: grid; grid-template-columns: repeat(12, 1fr); gap: 5px; align-items: end; height: 220px; margin: 26px 0 8px; }
+  .months div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 6px; }
+  .months span { width: 100%; border-radius: 4px 4px 2px 2px; background: var(--aub); height: 0; transition: height .9s cubic-bezier(.2,.8,.2,1); }
+  .months span.top { background: var(--red); }
+  .months em { font-style: normal; font-size: 11px; font-weight: 700; opacity: .75; }
+  .heat { display: grid; grid-template-columns: 22px repeat(24, minmax(0, 1fr)); gap: 2px; margin: 26px 0 6px; }
+  .heat em { font-style: normal; font-size: 10px; font-weight: 700; opacity: .7; align-self: center; }
+  .heat i { display: block; width: 100%; aspect-ratio: 1; border-radius: 2px; background: var(--blue); }
+  .hours { display: grid; grid-template-columns: 22px repeat(4, minmax(0, 1fr)); font-size: 10px; font-weight: 700; opacity: .7; }
+  .cloud { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: baseline; margin-top: 26px; }
+  .cloud span { font-weight: 900; line-height: 1.1; }
+  .cloud small { font-size: 12px; font-weight: 700; color: rgba(255,255,255,.6); margin-left: 2px; }
+  .tl { list-style: none; margin-top: 20px; display: flex; flex-direction: column; }
+  .tl li { display: grid; grid-template-columns: 50px 1fr; align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid rgba(29,28,29,.15); }
+  .tl b { font-size: 13px; opacity: .7; } .tl span { font-size: 20px; font-weight: 900; }
+  .split { display: flex; height: 60px; border-radius: 10px; overflow: hidden; margin: 30px 0 12px; background: rgba(255,255,255,.2); }
+  .split div { display: grid; place-items: center; font-weight: 900; font-size: 17px; white-space: nowrap; overflow: hidden; width: 0; transition: width 1s cubic-bezier(.2,.8,.2,1); }
+  .tags { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+  .tags div { background: rgba(255,255,255,.1); border-left: 4px solid var(--yellow); border-radius: 6px; padding: 10px 14px; }
+  .tags b { font-size: 17px; display: block; } .tags span { font-size: 13px; opacity: .8; }
+  .persona { font-size: 52px; line-height: 1.1; font-weight: 900; margin: 20px 0 12px; color: var(--yellow); }
+  .share { background: #fff; border-radius: 12px; overflow: hidden; margin-top: 16px; color: var(--ink); box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  .share .top { background: var(--aub); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 10px; }
+  .share .top b { font-size: 16px; font-weight: 900; }
+  .share .top span { font-size: 12px; opacity: .75; }
+  .share .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 14px; padding: 18px; }
+  .share .w { grid-column: 1 / -1; }
+  .share small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); }
+  .share strong { display: block; font-size: 21px; font-weight: 900; line-height: 1.2; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .share strong.xl { font-size: 40px; color: var(--aub); }
+  .stripe { display: flex; height: 6px; }
+  .stripe i { flex: 1; } .stripe i:nth-child(1) { background: var(--blue); } .stripe i:nth-child(2) { background: var(--green); }
+  .stripe i:nth-child(3) { background: var(--yellow); } .stripe i:nth-child(4) { background: var(--red); }
+  .lang { position: absolute; top: 26px; right: 14px; z-index: 25; display: flex; border: 1.5px solid var(--fill, #fff); border-radius: 14px; overflow: hidden; background: transparent; cursor: pointer; font: inherit; }
+  .lang span { padding: 3px 9px; font-size: 12px; font-weight: 900; color: var(--fill, #fff); }
+  .lang span.on { background: var(--fill, #fff); color: var(--bg-on, #4A154B); }
+  [data-k] { cursor: pointer; }
+  .tip { margin-top: auto; font-size: 12.5px; font-weight: 700; line-height: 1.5; opacity: .9; }
+  .tip + .foot { margin-top: 4px; }
+  .s { transition: filter .2s ease; }
+  .s.hid { filter: blur(max(6px, .32em)); }
+  .tap { position: absolute; top: 0; bottom: 0; z-index: 15; }
+  .tap.l { left: 0; width: 35%; } .tap.r { right: 0; width: 65%; }
+  .paused .bars::after { content: var(--paused); position: absolute; right: 0; top: 10px; font-size: 11px; color: var(--fill, #fff); opacity: .8; }
+</style>
+</head>
+<body>
+<div id="stage"><div id="deck"><div class="bars" id="bars"></div><button class="lang" id="lang" aria-label="Switch language"></button></div></div>
+<script>
+const S = {"year": 2026, "range": {"from": "2026-01-01", "to": "2026-12-03"}, "tz": "PDT/PST", "name": "Rowan Vale", "total": 12693, "thread_replies": 3548, "conversations": 131, "channels": 53, "dm_people": 32, "active_days": 294, "streak": 39, "per_active_day": 43.173469387755105, "months": [746, 661, 1039, 1235, 996, 704, 1622, 1602, 1489, 1348, 1020, 231], "busiest_day": {"date": "2026-04-03", "weekday": 4, "count": 178}, "heat": [[53, 33, 3, 1, 0, 1, 7, 1, 0, 22, 138, 165, 294, 120, 173, 177, 202, 202, 241, 177, 35, 19, 30, 46], [42, 21, 8, 0, 1, 0, 0, 2, 1, 13, 154, 287, 266, 134, 166, 221, 268, 294, 379, 254, 155, 26, 22, 49], [34, 22, 1, 4, 0, 1, 0, 0, 2, 22, 266, 329, 180, 110, 128, 185, 218, 253, 328, 262, 93, 60, 65, 77], [69, 22, 25, 0, 0, 0, 0, 3, 0, 14, 103, 356, 185, 115, 209, 193, 206, 241, 179, 173, 78, 20, 50, 30], [21, 39, 8, 0, 0, 1, 1, 2, 8, 16, 191, 259, 224, 107, 190, 284, 356, 319, 207, 192, 19, 20, 7, 7], [7, 9, 2, 21, 0, 0, 0, 0, 2, 3, 8, 9, 7, 10, 5, 7, 5, 11, 1, 2, 4, 4, 6, 4], [13, 7, 3, 0, 0, 0, 0, 0, 0, 0, 6, 31, 9, 0, 6, 2, 0, 0, 48, 46, 39, 27, 20, 17]], "peak_hour": 11, "peak_weekday": 1, "latest": {"time": "04:35", "date": "2026-03-10", "where": "#willow"}, "night_share": 0.07082643976995194, "early_share": 0.0022847238635468367, "weekend_share": 0.031592216182147644, "dm_share": 0.6687150397857087, "channel_share": 0.3312849602142913, "thread_share": 0.2795241471677302, "emoji_msg_share": 0.03954935791381076, "kinds": {"channel": 4205, "dm": 7191, "group": 1297}, "top_channels": [{"name": "#cedar", "count": 436}, {"name": "#cedar_meadow", "count": 318}, {"name": "#amber_garden", "count": 292}, {"name": "#cedar_orbit6", "count": 280}, {"name": "#cedar_sky", "count": 251}], "top_partners": [{"name": "Mira Fern", "count": 2205}, {"name": "Aster Wren", "count": 785}, {"name": "Clover Reed", "count": 661}, {"name": "Jasper Elm", "count": 592}, {"name": "Hazel Moss", "count": 453}], "top_emoji": [{"code": "sweat_smile", "glyph": "😅", "count": 108}, {"code": "eyes", "glyph": "👀", "count": 87}, {"code": "pray", "glyph": "🙏", "count": 49}, {"code": "thinking_face", "glyph": "🤔", "count": 37}, {"code": "saluting_face", "glyph": "🫡", "count": 20}], "most_replied": {"channel": "#cedar_orbit6", "date": "2026-08-25", "replies": 88, "text": "[链接] @Hazel Moss Amber lanterns drift across the silver meadow while velvet sparrows gather beneath a moonlit willow."}, "lang": {"zh": 0.25991302123305193, "en": 0.7400869787669481}, "keywords": [{"word": "petal", "count": 129}, {"word": "moss", "count": 95}, {"word": "ripple", "count": 78}, {"word": "LUX", "count": 56}, {"word": "Fernwood", "count": 39}, {"word": "Starlit", "count": 37}, {"word": "glow", "count": 33}, {"word": "NOVA", "count": 30}, {"word": "LUMA", "count": 27}, {"word": "bud6", "count": 26}], "timeline": [{"month": 1, "word": "petal", "count": 9}, {"month": 2, "word": "zephyr", "count": 6}, {"month": 3, "word": "ORB", "count": 8}, {"month": 4, "word": "wildflower", "count": 8}, {"month": 5, "word": "moss", "count": 12}, {"month": 6, "word": "aurora", "count": 7}, {"month": 7, "word": "moonstone", "count": 19}, {"month": 8, "word": "brook", "count": 13}, {"month": 9, "word": "LUX", "count": 18}, {"month": 10, "word": "lanterns", "count": 26}, {"month": 11, "word": "silver-meadow", "count": 11}, {"month": 12, "word": "moss", "count": 9}], "persona": {"title": "dm", "tags": ["chatty", "bilingual"]}};
+const P = new URLSearchParams(location.search);
+const STILL = P.has("still");
+if (STILL) document.documentElement.classList.add("still");
+// Public demo preferences are isolated from private reports; storage is optional.
+const PREF = "slack-wrapped-public-v1:";
+function readPref(key) { try { return localStorage.getItem(PREF + key); } catch (_) { return null; } }
+function writePref(key, value) { try { localStorage.setItem(PREF + key, value); } catch (_) {} }
+const savedLang = P.get("lang") || readPref("lang");
+let LANG = savedLang === "zh" || savedLang === "en" ? savedLang : ((navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en");
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = x => Math.round(x * 100) + "%";
+const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const endDate = S.range.to, fullYear = endDate.endsWith("-12-31");
+const ACCENTS = ["#36C5F0", "#2EB67D", "#ECB22E", "#E01E5A"];
+const AVATAR = ["#E01E5A", "#2EB67D", "#1264A3", "#ECB22E", "#4A154B"];
+const initials = n => { const p = String(n).trim().split(/\s+/); return (p.length > 1 ? p[0][0] + p[1][0] : String(n).slice(0, 2)).toUpperCase(); };
+const sv = (x, key) => `<span class="s" data-k="${esc(key)}">${esc(x)}</span>`;
+const kc = name => "c:" + String(name).replace(/^#?/, "#");
+const kw = w => "k:" + String(w).toLowerCase();
+const kp = n => "p:" + n;
+const avatar = (name, i, cls = "", dot = false) => `<span class="av ${cls}" style="background:${AVATAR[i % AVATAR.length]}">${esc(initials(name))}${dot ? '<i class="dot"></i>' : ""}</span>`;
+const glyphOf = e => e.glyph || ":" + esc(e.code) + ":";
+const hr12 = h => `${(h + 11) % 12 + 1} ${h < 12 ? "am" : "pm"}`;
+
+const L = {
+  zh: {
+    fmt: n => Number(n).toLocaleString("zh-CN"),
+    md: d => { const [, m, dd] = d.split("-"); return `${+m} 月 ${+dd} 日`; },
+    wd: i => ["周一", "周二", "周三", "周四", "周五", "周六", "周日"][i],
+    wdShort: ["一", "二", "三", "四", "五", "六", "日"],
+    range() { return fullYear ? `${S.year} 全年` : `${S.year} 年 1 月 1 日到 ${this.md(endDate)}`; },
+    note: "虚构文本演示 · 非 Slack 官方出品",
+    title: n => `${esc(n)}<br>的 Slack<br><span class="hl">年度总结</span>`,
+    howto: "点一下，开始回顾",
+    totalK: "这一年你一共发了", msgs: "条消息",
+    totalSub() { return `其中 ${this.fmt(S.thread_replies)} 条是 thread 回复。<br>你在 ${S.channels} 个频道、${S.dm_people} 个人的私信里说过话。`; },
+    daysSub() { return `有 ${S.active_days} 天打开 Slack 说了话，最长连续 ${S.streak} 天。`; },
+    rhythmK: "你的一年节奏", monthLbl: m => m,
+    rhythmT(m, n) { return `${m} 月最忙，<br>发了 ${this.fmt(n)} 条`; },
+    busiest(b) { return `最忙的一天是 ${this.md(b.date)}（${this.wd(b.weekday)}）：<br><b style="font-size:28px">${this.fmt(b.count)} 条</b>`; },
+    onlyTo() { return `只统计到 ${this.md(endDate)}。`; },
+    clockK: "你的作息",
+    clockT: h => `${h} 点到 ${h + 1} 点<br>是你<span class="hl">最爱说话</span>的时候`,
+    hours: ["0 点", "6 点", "12 点", "18 点"],
+    peakWd(i) { return `一周里${this.wd(i)}发得最多。`; },
+    latest(l) { return `最晚的一条：${this.md(l.date)} 的 <b style="font-size:26px;color:#ECB22E">${l.time}</b><br>发在${l.where ? " " + sv(l.where, kc(l.where)) : "一条私信里"}`; },
+    tzNote: tz => `时间按 Slack 显示的 ${esc(tz)} 时区计算。`,
+    chanK: n => `你的频道 TOP ${n}`, chanT: c => `你在 <span class="hl">${sv(c, kc(c))}</span><br>说得最多`,
+    chanHead: "频道", chanSub: "你发的消息数", chanNote: "只算频道，不含私信和小群。",
+    pplK: n => `你的搭档 TOP ${n}`, pplT: p => `今年和你来往最多的是<br>${sv(p, kp(p))}`,
+    pplHead: "私信", pplSub: "来往次数", times: n => `${n} 次`,
+    pplNote: "次数 = 你在一对一私信里发给 TA 的消息数 + 你 @ TA 的次数。",
+    emoK: "你的年度表情", emoT: g => `你最常发的表情是<br>${g}`, emoNote: "只数你自己消息里带的表情，不含你点的 reaction。",
+    replyK: "回复最多的一条", replyT: n => `这条消息下面<br>有 <span class="hl">${n} 条回复</span>`, replies: n => `${n} 条回复`,
+    attach: "（这条消息只有附件）", replyNote: "只从频道里挑，不看私信。", link: "[链接]",
+    kwK: "年度关键词", kwT: w => `你今年说得最多的是<br>「<span class="hl">${sv(w, kw(w))}</span>」`, kwNote: "数字是提到这个词的消息条数。常用词已经过滤掉。",
+    tlK: "一年时间线", tlT: "每个月你在聊什么", tlMonth: m => `${m} 月`, tlNote: "每个月选一个这个月提得特别多的关键词。没发消息的月份不列。",
+    langK: "中文还是英文",
+    langT: (zh, en) => zh >= en ? `${zh}% 的消息<br>你用中文说` : `${en}% 的消息<br>你用英文说`,
+    zhLbl: "中", enLbl: "EN",
+    langSub: (zh, en) => Math.abs(zh - en) < 20 ? "两种语言来回切，很均衡。" : zh > en ? "英文偶尔出场。" : "中文偶尔出场。",
+    langNote: "只看文字，不算只有链接或表情的消息。",
+    personaK: "你的年度人设",
+    persona: {
+      night: ["深夜赶工型", () => `${pct(S.night_share)} 的消息发在晚上 10 点到凌晨 5 点`],
+      early: ["早起开工型", () => `${pct(S.early_share)} 的消息发在早上 6 点到 9 点`],
+      dm: ["私聊派", () => `${pct(S.dm_share)} 的消息发在私信和小群里`],
+      channel: ["频道广播站", () => `${pct(S.channel_share)} 的消息发在频道里`],
+      thread: ["楼中楼常驻", () => `${pct(S.thread_share)} 的消息是 thread 回复`],
+      weekend: ["周末也在线", () => `${pct(S.weekend_share)} 的消息发在周末`],
+      emoji: ["表情包大户", () => `${pct(S.emoji_msg_share)} 的消息带表情`],
+      bilingual: ["中英双语切换", () => `中文 ${pct(S.lang.zh)}，英文 ${pct(S.lang.en)}`],
+      chatty: ["话痨担当", () => `活跃的日子平均每天 ${Math.round(S.per_active_day)} 条`],
+      steady: ["稳定输出型", () => `活跃的日子平均每天 ${Math.round(S.per_active_day)} 条`],
+    },
+    shareT: "我的 Slack 年度总结",
+    share: { msgs: "消息", persona: "人设", month: "最忙的月份", chan: "最常去的频道", emo: "年度表情", kw: "年度关键词", late: "最晚一条" },
+    monthName: m => `${m} 月`,
+    shareNote() { return `截图就能分享。${this.note}。`; },
+    paused: "已暂停",
+    hideHint: "点频道、人名或关键词可以单独打码，方便截图分享。",
+    tip: "点名字或词可以打码，再点一下恢复。",
+  },
+  en: {
+    fmt: n => Number(n).toLocaleString("en-US"),
+    md: d => { const [, m, dd] = d.split("-"); return `${MON[+m - 1]} ${+dd}`; },
+    wd: i => ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"][i],
+    wdShort: ["M", "T", "W", "T", "F", "S", "S"],
+    range() { return fullYear ? `All of ${S.year}` : `Jan 1 – ${this.md(endDate)}, ${S.year}`; },
+    note: "Fictional text demo · Not made by Slack",
+    title: n => `${esc(n)}'s<br>Slack<br><span class="hl">Year in Review</span>`,
+    howto: "Tap to start",
+    totalK: "This year you sent", msgs: "messages",
+    totalSub() { return `${this.fmt(S.thread_replies)} of them were thread replies.<br>You talked in ${S.channels} channels and with ${S.dm_people} people in DMs.`; },
+    daysSub() { return `You posted on ${S.active_days} days, with a longest streak of ${S.streak} days.`; },
+    rhythmK: "Your year", monthLbl: m => MON[m - 1][0],
+    rhythmT(m, n) { return `${MON[m - 1]} was your busiest month:<br>${this.fmt(n)} messages`; },
+    busiest(b) { return `Your busiest day was ${this.wd(b.weekday)}, ${this.md(b.date)}:<br><b style="font-size:28px">${this.fmt(b.count)} messages</b>`; },
+    onlyTo() { return `Counted up to ${this.md(endDate)}.`; },
+    clockK: "Your hours",
+    clockT: h => `${hr12(h)} to ${hr12((h + 1) % 24)}<br>is when you <span class="hl">talk the most</span>`,
+    hours: ["12 am", "6 am", "12 pm", "6 pm"],
+    peakWd(i) { return `${this.wd(i)} is your busiest weekday.`; },
+    latest(l) { return `Your latest message: <b style="font-size:26px;color:#ECB22E">${l.time}</b> on ${this.md(l.date)}<br>in ${l.where ? sv(l.where, kc(l.where)) : "a DM"}`; },
+    tzNote: tz => `Times are in your Slack time zone (${esc(tz)}).`,
+    chanK: n => `Your top ${n} channels`, chanT: c => `You talked most in<br><span class="hl">${sv(c, kc(c))}</span>`,
+    chanHead: "Channels", chanSub: "messages you sent", chanNote: "Channels only. DMs and group DMs are not counted.",
+    pplK: n => `Your top ${n} people`, pplT: p => `The person you talked<br>with most: ${sv(p, kp(p))}`,
+    pplHead: "Direct messages", pplSub: "interactions", times: n => `${n}`,
+    pplNote: "Count = messages you sent them in 1:1 DMs + times you @mentioned them.",
+    emoK: "Your emoji of the year", emoT: g => `The emoji you used most:<br>${g}`, emoNote: "Emoji typed in your own messages. Reactions you added are not counted.",
+    replyK: "Your most replied message", replyT: n => `This message got<br><span class="hl">${n} replies</span>`, replies: n => `${n} replies`,
+    attach: "(This message only had an attachment.)", replyNote: "Picked from channels only, never from DMs.", link: "[link]",
+    kwK: "Your words of the year", kwT: w => `The word you said most:<br>“<span class="hl">${sv(w, kw(w))}</span>”`, kwNote: "Numbers are how many messages mention the word. Common words are filtered out.",
+    tlK: "Your year in topics", tlT: "What you talked about each month", tlMonth: m => MON[m - 1], tlNote: "One word per month that came up much more that month. Months with no messages are left out.",
+    langK: "Chinese or English",
+    langT: (zh, en) => zh >= en ? `${zh}% of your messages<br>were in Chinese` : `${en}% of your messages<br>were in English`,
+    zhLbl: "中文", enLbl: "EN",
+    langSub: (zh, en) => Math.abs(zh - en) < 20 ? "You switch between both all the time." : zh > en ? "English shows up now and then." : "Chinese shows up now and then.",
+    langNote: "Text only. Messages with only links or emoji are not counted.",
+    personaK: "Your Slack persona",
+    persona: {
+      night: ["Night Owl", () => `${pct(S.night_share)} of your messages were sent between 10 pm and 5 am`],
+      early: ["Early Bird", () => `${pct(S.early_share)} of your messages were sent between 6 and 9 am`],
+      dm: ["DM Person", () => `${pct(S.dm_share)} of your messages went to DMs and group DMs`],
+      channel: ["Channel Broadcaster", () => `${pct(S.channel_share)} of your messages went to channels`],
+      thread: ["Thread Dweller", () => `${pct(S.thread_share)} of your messages were thread replies`],
+      weekend: ["Weekend Warrior", () => `${pct(S.weekend_share)} of your messages were sent on weekends`],
+      emoji: ["Emoji Enthusiast", () => `${pct(S.emoji_msg_share)} of your messages had an emoji`],
+      bilingual: ["Bilingual Switcher", () => `${pct(S.lang.zh)} Chinese, ${pct(S.lang.en)} English`],
+      chatty: ["Chatterbox", () => `${Math.round(S.per_active_day)} messages a day on days you posted`],
+      steady: ["Steady Typer", () => `${Math.round(S.per_active_day)} messages a day on days you posted`],
+    },
+    shareT: "My Slack Year in Review",
+    share: { msgs: "Messages", persona: "Persona", month: "Busiest month", chan: "Top channel", emo: "Top emoji", kw: "Top word", late: "Latest message" },
+    monthName: m => MON[m - 1],
+    shareNote() { return `Screenshot to share. ${this.note}.`; },
+    paused: "Paused",
+    hideHint: "Tap any channel, name or word to blur it before you share.",
+    tip: "Tap a name or word to blur it. Tap again to undo.",
+  },
+};
+
+const T = {
+  aub:    { bg: "#4A154B", fg: "#fff", accent: "#ECB22E" },
+  white:  { bg: "#fff", fg: "#1D1C1D", accent: "#4A154B", track: "rgba(29,28,29,.15)", fill: "#4A154B" },
+  dark:   { bg: "#1A1D21", fg: "#D1D2D3", accent: "#36C5F0" },
+  green:  { bg: "#2EB67D", fg: "#fff", accent: "#fff" },
+  blue:   { bg: "#36C5F0", fg: "#1D1C1D", accent: "#4A154B", track: "rgba(29,28,29,.2)", fill: "#1D1C1D" },
+  yellow: { bg: "#ECB22E", fg: "#1D1C1D", accent: "#4A154B", track: "rgba(29,28,29,.2)", fill: "#1D1C1D" },
+  red:    { bg: "#E01E5A", fg: "#fff", accent: "#fff" },
+};
+
+function buildCards(t) {
+  const cards = [];
+  const add = (theme, html) => cards.push({ theme: T[theme], html });
+  const fmt = t.fmt;
+  add("aub", `<div class="grow intro">
+    <div class="kicker">${esc(t.range())}</div>
+    <h2 style="font-size:44px;margin-top:18px">${t.title(S.name)}</h2>
+    <div class="sub" style="margin-top:22px;opacity:.85">${t.howto}</div>
+  </div>
+  <div class="stripe" style="margin:0 -28px -34px"><i></i><i></i><i></i><i></i></div>
+  <div class="foot" style="position:absolute;bottom:18px;left:28px;right:28px">${t.hideHint}<br>${t.note}</div>`);
+
+  add("white", `<div class="kicker">${t.totalK}</div>
+  <div class="grow reveal">
+    <div class="big" data-count="${S.total}">0</div>
+    <div class="sub" style="font-size:22px">${t.msgs}</div>
+    <div class="sub" style="margin-top:24px;color:#616061">${t.totalSub()}</div>
+    <div class="sub" style="margin-top:14px;color:#616061">${t.daysSub()}</div>
+  </div>`);
+
+  {
+    const max = Math.max(...S.months, 1), top = S.months.indexOf(max);
+    const cols = S.months.map((v, i) => `<div><span data-h="${Math.round(v / max * 100)}" class="${i === top ? "top" : ""}"></span><em>${t.monthLbl(i + 1)}</em></div>`).join("");
+    add("yellow", `<div class="kicker">${t.rhythmK}</div>
+    <h2>${t.rhythmT(top + 1, max)}</h2>
+    <div class="months">${cols}</div>
+    <div class="grow reveal"><div class="sub">${t.busiest(S.busiest_day)}</div></div>
+    ${fullYear ? "" : `<div class="foot">${t.onlyTo()}</div>`}`);
+  }
+
+  {
+    const max = Math.max(...S.heat.flat(), 1);
+    let cells = "";
+    S.heat.forEach((row, d) => {
+      cells += `<em>${t.wdShort[d]}</em>` + row.map(v => `<i style="opacity:${v ? (0.12 + 0.88 * Math.sqrt(v / max)).toFixed(2) : 0.06}"></i>`).join("");
+    });
+    add("dark", `<div class="kicker">${t.clockK}</div>
+    <h2 style="color:#fff">${t.clockT(S.peak_hour)}</h2>
+    <div class="heat">${cells}</div>
+    <div class="hours"><span></span>${t.hours.map(h => `<span>${h}</span>`).join("")}</div>
+    <div class="grow reveal">
+      <div class="sub">${t.peakWd(S.peak_weekday)}</div>
+      <div class="sub" style="margin-top:14px">${t.latest(S.latest)}</div>
+    </div>
+    <div class="foot">${t.tzNote(S.tz)}</div>`);
+  }
+
+  if (S.top_channels.length) add("white", `<div class="kicker">${t.chanK(S.top_channels.length)}</div>
+    <h2>${t.chanT(S.top_channels[0].name)}</h2>
+    <div class="panel sidebar reveal">
+      <div class="panel-head"><span>${t.chanHead}</span><span style="font-size:12px;opacity:.7">${t.chanSub}</span></div>
+      <ul>${S.top_channels.map((c, i) => `<li class="${i === 0 ? "top" : ""}" data-k="${esc(kc(c.name))}"><span class="hash">#</span><span class="nm">${sv(c.name.replace(/^#/, ""), kc(c.name))}</span><span class="badge">${fmt(c.count)}</span></li>`).join("")}</ul>
+    </div>
+    <div class="foot">${t.chanNote}</div>`);
+
+  if (S.top_partners.length) add("green", `<div class="kicker">${t.pplK(S.top_partners.length)}</div>
+    <h2>${t.pplT(S.top_partners[0].name)}</h2>
+    <div class="panel dmlist reveal">
+      <div class="panel-head"><span>${t.pplHead}</span><span style="font-size:12px;color:#616061;font-weight:700">${t.pplSub}</span></div>
+      <ul>${S.top_partners.map((p, i) => `<li data-k="${esc(kp(p.name))}">${avatar(p.name, i, "s", i === 0).replace('<span class="av s"', `<span data-k="${esc(kp(p.name))}" class="av s"`)}<span class="nm">${sv(p.name, kp(p.name))}</span><span class="meta">${t.times(fmt(p.count))}</span></li>`).join("")}</ul>
+    </div>
+    <div class="foot">${t.pplNote}</div>`);
+
+  if (S.top_emoji.length) add("yellow", `<div class="kicker">${t.emoK}</div>
+    <h2>${t.emoT(`<span class="h-emoji">${glyphOf(S.top_emoji[0])}</span>`)}</h2>
+    <div class="reacts reveal">${S.top_emoji.map((e, i) =>
+      `<span class="react ${i === 0 ? "top" : ""}"><span class="g">${glyphOf(e)}</span>${fmt(e.count)}</span>`).join("")}</div>
+    <div class="codes">${S.top_emoji.map(e => "<span>:" + esc(e.code) + ":</span>").join("")}</div>
+    <div class="foot">${t.emoNote}</div>`);
+
+  if (S.most_replied) {
+    const raw = (S.most_replied.text || "").replaceAll("[链接]", t.link);
+    const body = raw ? esc(raw).replace(/@([\w.\-]+(?: [A-Z][\w.\-]*)?)/g, '<span class="mention">@$1</span>') : t.attach;
+    add("dark", `<div class="kicker">${t.replyK}</div>
+    <h2 style="color:#fff">${t.replyT(S.most_replied.replies)}</h2>
+    <div class="grow reveal">
+      <div class="chan-line">${sv(S.most_replied.channel, kc(S.most_replied.channel))}</div>
+      <div class="msg">${avatar(S.name, 4)}<div>
+        <div><span class="who">${esc(S.name)}</span><span class="when">${t.md(S.most_replied.date)}</span></div>
+        <div class="body s" data-k="m:reply">${body}</div>
+        <div class="thread"><b>${t.replies(S.most_replied.replies)}</b></div>
+      </div></div>
+    </div>
+    <div class="foot">${t.replyNote}</div>`);
+  }
+
+  if (S.keywords.length) {
+    const cs = S.keywords.map(k => k.count), max = Math.max(...cs), min = Math.min(...cs);
+    const size = c => 20 + 30 * Math.sqrt((c - min) / Math.max(max - min, 1));
+    add("aub", `<div class="kicker">${t.kwK}</div>
+    <h2>${t.kwT(S.keywords[0].word)}</h2>
+    <div class="cloud reveal">${S.keywords.map((k, i) => `<span style="font-size:${(i === 0 ? 56 : size(k.count)).toFixed(0)}px;color:${i === 0 ? "#fff" : ACCENTS[i % 4]}">${sv(k.word, kw(k.word))}<small>${k.count}</small></span>`).join("")}</div>
+    <div class="foot">${t.kwNote}</div>`);
+  }
+
+  if (S.timeline.length) add("blue", `<div class="kicker">${t.tlK}</div>
+    <h2>${t.tlT}</h2>
+    <ol class="tl reveal">${S.timeline.map(x => `<li data-k="${esc(kw(x.word))}"><b>${t.tlMonth(x.month)}</b><span>${sv(x.word, kw(x.word))}</span></li>`).join("")}</ol>
+    <div class="foot">${t.tlNote}</div>`);
+
+  {
+    const zh = Math.round(S.lang.zh * 100), en = 100 - zh;
+    add("red", `<div class="kicker">${t.langK}</div>
+    <h2>${t.langT(zh, en)}</h2>
+    <div class="split"><div data-w="${zh}" style="background:#4A154B;color:#fff">${zh >= 12 ? t.zhLbl + " " + zh + "%" : ""}</div><div data-w="${en}" style="background:#fff;color:#E01E5A">${en >= 12 ? t.enLbl + " " + en + "%" : ""}</div></div>
+    <div class="grow reveal"><div class="sub">${t.langSub(zh, en)}</div></div>
+    <div class="foot">${t.langNote}</div>`);
+  }
+
+  {
+    const [title, why] = t.persona[S.persona.title];
+    add("aub", `<div class="kicker">${t.personaK}</div>
+    <div class="grow reveal">
+      <div class="persona">${title}</div>
+      <div class="sub">${why()}</div>
+      ${S.persona.tags.length ? `<div class="tags">${S.persona.tags.map(k => `<div><b>${t.persona[k][0]}</b><span>${t.persona[k][1]()}</span></div>`).join("")}</div>` : ""}
+    </div>`);
+  }
+
+  const sh = t.share;
+  add("white", `<div class="kicker" style="color:#616061">${esc(t.range())}</div>
+    <h2>${t.shareT}</h2>
+    <div class="share">
+      <div class="top">${avatar(S.name, 1)}<div><b>${esc(S.name)}</b><br><span>${esc(t.range())}</span></div></div>
+      <div class="grid">
+        <div class="w"><small>${sh.msgs}</small><strong class="xl">${fmt(S.total)}</strong></div>
+        <div><small>${sh.persona}</small><strong>${t.persona[S.persona.title][0]}</strong></div>
+        <div><small>${sh.month}</small><strong>${t.monthName(S.months.indexOf(Math.max(...S.months)) + 1)}</strong></div>
+        <div><small>${sh.chan}</small><strong>${S.top_channels[0] ? sv(S.top_channels[0].name, kc(S.top_channels[0].name)) : "—"}</strong></div>
+        <div><small>${sh.emo}</small><strong>${S.top_emoji[0] ? glyphOf(S.top_emoji[0]) : "—"}</strong></div>
+        <div><small>${sh.kw}</small><strong>${S.keywords[0] ? sv(S.keywords[0].word, kw(S.keywords[0].word)) : "—"}</strong></div>
+        <div><small>${sh.late}</small><strong>${S.latest.time}</strong></div>
+      </div>
+      <div class="stripe"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="foot">${t.shareNote()}</div>`);
+  return cards;
+}
+
+const deck = document.getElementById("deck"), bars = document.getElementById("bars"), langBtn = document.getElementById("lang");
+const DEFAULT_HIDDEN = [kc(S.top_channels[0].name), kc(S.latest.where), kp(S.top_partners[0].name), kw(S.keywords[0].word), kw(S.timeline[1].word), "m:reply"];
+let savedHidden = null;
+try { savedHidden = JSON.parse(readPref("hidden")); } catch (_) {}
+const HID = new Set(Array.isArray(savedHidden) ? savedHidden.filter(k => typeof k === "string") : DEFAULT_HIDDEN);
+(P.get("hide") || "").split(",").filter(Boolean).forEach(k => HID.add(k));
+function applyHidden() { deck.querySelectorAll("[data-k]").forEach(el => el.classList.toggle("hid", HID.has(el.dataset.k))); }
+function toggleKey(k) {
+  if (HID.has(k)) HID.delete(k); else HID.add(k);
+  writePref("hidden", JSON.stringify([...HID]));
+  applyHidden();
+}
+const DUR = 7000;
+let cards = [], fills = [], cur = -1, t0 = 0, elapsed = 0, paused = false;
+
+function render(keep) {
+  deck.querySelectorAll("section.card").forEach(el => el.remove());
+  bars.innerHTML = "";
+  cards = buildCards(L[LANG]);
+  cards.forEach(c => {
+    const el = document.createElement("section");
+    el.className = "card";
+    el.style.setProperty("--bg", c.theme.bg); el.style.setProperty("--fg", c.theme.fg); el.style.setProperty("--accent", c.theme.accent);
+    el.innerHTML = c.html;
+    if (cards.indexOf(c) > 0 && el.querySelector("[data-k]")) {
+      const tip = document.createElement("div");
+      tip.className = "tip";
+      tip.textContent = L[LANG].tip;
+      const foot = el.querySelector(":scope > .foot");
+      if (foot) el.insertBefore(tip, foot); else el.appendChild(tip);
+    }
+    deck.appendChild(el);
+    c.el = el;
+    bars.insertAdjacentHTML("beforeend", "<i><b></b></i>");
+  });
+  fills = [...bars.querySelectorAll("b")];
+  document.documentElement.lang = LANG === "zh" ? "zh-CN" : "en";
+  document.title = LANG === "zh" ? "Slack 年度总结" : "Slack Year in Review";
+  document.documentElement.style.setProperty("--paused", `"${L[LANG].paused}"`);
+  applyHidden();
+  langBtn.innerHTML = `<span class="${LANG === "zh" ? "on" : ""}">中</span><span class="${LANG === "en" ? "on" : ""}">EN</span>`;
+  show(Math.max(0, Math.min(cards.length - 1, keep)));
+}
+function countUp(el) {
+  const target = +el.dataset.count, start = performance.now(), fmt = L[LANG].fmt;
+  if (STILL) { el.textContent = fmt(target); return; }
+  const step = now => { const k = Math.min(1, (now - start) / 1400); el.textContent = fmt(Math.round(target * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+function grow(el, sel, prop, key) {
+  el.querySelectorAll(sel).forEach(s => {
+    if (STILL) { s.style[prop] = s.dataset[key] + "%"; return; }
+    s.style[prop] = "0";
+    requestAnimationFrame(() => requestAnimationFrame(() => s.style[prop] = s.dataset[key] + "%"));
+  });
+}
+function show(i) {
+  if (i < 0 || i >= cards.length) return;
+  cards.forEach((c, j) => c.el.classList.toggle("on", j === i));
+  const th = cards[i].theme;
+  bars.style.setProperty("--track", th.track || "rgba(255,255,255,.35)");
+  bars.style.setProperty("--fill", th.fill || "#fff");
+  langBtn.style.setProperty("--fill", th.fill || "#fff");
+  langBtn.style.setProperty("--bg-on", th.bg);
+  fills.forEach((f, j) => f.style.width = j < i ? "100%" : "0");
+  const el = cards[i].el;
+  el.querySelectorAll("[data-count]").forEach(countUp);
+  grow(el, ".months span", "height", "h");
+  grow(el, ".split div", "width", "w");
+  cur = i; elapsed = 0; t0 = performance.now();
+}
+function tick(now) {
+  if (!paused && cur >= 0) {
+    const e = elapsed + (now - t0);
+    fills[cur].style.width = Math.min(100, e / DUR * 100) + "%";
+    if (e >= DUR && cur < cards.length - 1) show(cur + 1);
+  }
+  requestAnimationFrame(tick);
+}
+function setPaused(p) {
+  if (p === paused) return;
+  if (p) elapsed += performance.now() - t0; else t0 = performance.now();
+  paused = p; document.body.classList.toggle("paused", p);
+}
+let holdTimer = null, held = false, down = false;
+deck.addEventListener("pointerdown", e => {
+  if (e.target.closest("button")) return;
+  down = true; held = false;
+  holdTimer = setTimeout(() => { held = true; setPaused(true); }, 250);
+});
+deck.addEventListener("pointerup", e => {
+  if (!down) return;
+  down = false; clearTimeout(holdTimer);
+  if (held) { setPaused(false); return; }
+  const item = e.target.closest("[data-k]");
+  if (item) { toggleKey(item.dataset.k); return; }
+  const r = deck.getBoundingClientRect();
+  show(cur + (e.clientX - r.left < r.width * 0.35 ? -1 : 1));
+});
+deck.addEventListener("pointerleave", () => { clearTimeout(holdTimer); if (held) setPaused(false); held = false; down = false; });
+langBtn.addEventListener("click", () => {
+  LANG = LANG === "zh" ? "en" : "zh";
+  writePref("lang", LANG);
+  render(cur);
+});
+document.addEventListener("keydown", e => {
+  if (e.key === "ArrowRight") show(cur + 1);
+  else if (e.key === "ArrowLeft") show(cur - 1);
+  else if (e.key === " ") { e.preventDefault(); setPaused(!paused); }
+  else if (e.key.toLowerCase() === "l") langBtn.click();
+});
+if (STILL) paused = true;
+render(+(P.get("card") || 1) - 1);
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
