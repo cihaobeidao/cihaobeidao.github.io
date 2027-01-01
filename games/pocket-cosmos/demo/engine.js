@@ -17,11 +17,21 @@ function shuffle(s,arr){
  return arr
 }
 const normalLimit=n=>n===4?7:8
-function setup(n=2,seed=4801,mode='preset',gods=true,limit=normalLimit(n),packs=null){
+function setup(n=2,seed=4801,mode='preset',gods=true,limit=normalLimit(n),packs=null,preferred=0){
  if(packs&&(mode!=='draw'||packs.length!==n+1||new Set(packs).size!==n+1||packs.some(k=>!Number.isInteger(k)||k<1||k>8)))throw Error('请按人数选包')
  const roster=packs?poolFor(packs):main
  const s={n,seed,limit,packs,rand:seed,mode,gods,players:[],stock:[...supplyIds],pile:[],out:[],turn:0,step:1,extra:false,again:false,mod:{},lock:{},off:{},log:[],phase:mode==='draw'?'draft':'action'}
- const pantheon=shuffle(s,list(68,77))
+ // Keep the deck and starting hands identical for comparisons with the same seed.
+ let pantheon=shuffle(s,list(68,77))
+ if(gods){
+  if(packs){
+   const allowed=godsFor(packs)
+   pantheon=pantheon.filter(id=>allowed.includes(id))
+  }
+  if(pantheon.length<n||preferred&&!pantheon.includes(preferred))throw Error('星神不在本局卡包内')
+  if(preferred)pantheon=[preferred,...pantheon.filter(id=>id!==preferred)]
+  s.log.push('星神共鸣 · '+pantheon.slice(0,n).map(i=>CARDS[i].name).join('、'))
+ }
  const sets=[[78,79,80,81],[86,87,88,94],[99,100,101,102],[115,116,117,118]]
  for(let i=0;i<n;i++){
   const hand=mode==='preset'?main.filter(id=>CARDS[id].group===i+1):mode==='test'?sets[i]:[]
@@ -36,17 +46,16 @@ function setup(n=2,seed=4801,mode='preset',gods=true,limit=normalLimit(n),packs=
 const active=s=>s.players[s.turn]
 const live=(s,p,id)=>p.team.includes(id)&&!s.off[id]
 function baseCapacity(s){return s.n===4?7:8}
-const capacity=(s,p)=>baseCapacity(s)+(p.god===75)-(p.god===68)+Number(live(s,p,4))
+const capacity=(s,p)=>baseCapacity(s)+Number(live(s,p,4))
 const tag=(id,k,s)=>CARDS[id].tags.includes(k)||id===6&&!s.off[6]
 const trainSeats=[[1,37,100],[3,78],[27,110,24]]
 const trailblazers=[30,31,50,85,106]
 function together(s,p){
  const t=p.team
- if(t.length<(p.god===77?4:5))return false
+ if(t.length<5)return false
  // 先留出独立的地区席，再核对三组列车成员。同一张牌不能兼任两个位置。
  const crew=guest=>trainSeats.every(group=>group.some(x=>x!==guest&&t.includes(x)))
- return trailblazers.some(id=>live(s,p,id)&&(p.god===77?crew(null):
-  t.some(x=>x!==id&&tag(x,CARDS[id].tags[1],s)&&crew(x))))
+ return trailblazers.some(id=>live(s,p,id)&&t.some(x=>x!==id&&tag(x,CARDS[id].tags[1],s)&&crew(x)))
 }
 function canRecruitFor(id,x){
  return [30,31,50].includes(id)&&CARDS[x].kind==='角色'&&!trailblazers.includes(x)&&CARDS[x].power<=7&&
@@ -81,6 +90,38 @@ function rivalElements(s,p){
 }
 function pathsOf(s,id){return [CARDS[id].path,...(s.paths?.[id]||[])]}
 const wounded=(s,i)=>(s.negative?.[i]??s.mod[i]??0)<0
+// A team bonus never changes individual power, locks or the targets of skills.
+function resonance(s,p){
+ if(!s.gods||!p.god||!p.team.length)return 0
+ const t=p.team
+ const count=fn=>t.filter(fn).length
+ const bonus=(points,extra)=>Math.min(4,points)+(extra?2:0)
+ const matches=(path,...tags)=>i=>pathsOf(s,i).includes(path)||tags.some(k=>tag(i,k,s))
+ const frequencies=new Map()
+ if([70,74,75].includes(p.god)){
+  for(const i of t)for(const k of new Set(pathsOf(s,i)))if(k)frequencies.set(k,(frequencies.get(k)||0)+1)
+ }
+ switch(p.god){
+  case 68:return Math.min(6,2*count(i=>pathsOf(s,i).includes('毁灭')||wounded(s,i)))
+  case 69:{
+   const protector=matches('存护','筑城者','石心十人')
+   return Math.min(6,3*count(i=>protector(i)||s.shield?.[i]||s.guard?.[i]))
+  }
+  case 70:return bonus(new Set(s.pile.map(i=>CARDS[i].path).filter(k=>frequencies.has(k))).size,t.some(matches('记忆','流光忆庭')))
+  case 71:return bonus(count(i=>CARDS[i].power>=8),t.some(matches('巡猎','云骑军','巡海游侠')))
+  case 72:return bonus(count(i=>CARDS[i].power<=6),t.some(matches('丰饶','丹鼎司')))
+  case 73:{
+   const marked=s.players.some(q=>q.seat!==p.seat&&q.team.some(i=>wounded(s,i)))
+   return bonus(2*count(i=>pathsOf(s,i).includes('虚无')),marked)
+  }
+  case 74:return bonus([...frequencies.values()].filter(n=>n===1).length,t.some(matches('欢愉','假面愚者')))
+  case 75:return bonus(2*Math.max(0,...[...frequencies.values()].map(n=>n-1)),t.some(i=>CARDS[i].kind==='衍生物'))
+  case 76:return bonus(2*teamElements(s,t.filter(matches('智识','天才俱乐部'))).size,teamElements(s,t).size>=4)
+  case 77:return Math.min(6,2*teamElements(s,t.filter(i=>tag(i,'无名客',s))).size)
+  default:return 0
+ }
+}
+const searchSize=(s,p=active(s))=>resonance(s,p)>=4?5:4
 const doubleBloom=(s,p)=>live(s,p,46)&&p.team.includes(104)
 // Pair indicators show available partners, not a second scoring effect.
 const bonds=[
@@ -104,7 +145,7 @@ function score(s,p,final=s.phase==='end'){
  const raw={}
  for(const id of t){
   const c=CARDS[id],other=fn=>count(x=>x!==id&&fn(x)),pair=(a,b)=>Number(t.includes(a))+Number(t.includes(b))
-  let v=c.power+(s.mod[id]||0)+(p.god===68?2:0)
+  let v=c.power+(s.mod[id]||0)
   for(const [source,k,b] of [[1,'无名客',2],[2,'空间站「黑塔」',1],[8,'地火',3],[14,'狐人',2],[22,'贝洛伯格',2],[26,'筑城者',2],[32,'仙舟「罗浮」',1],[36,'星核猎手',2],[37,'云上五骁',2],[43,'天才俱乐部',2],[53,'石心十人',2],[115,'石心十人',2]])
    if(id!==source&&has(source)&&tag(id,k,s))v+=b
   if(has(11)&&id!==11&&c.kind==='角色'&&pathsOf(s,id).includes('智识'))v++
@@ -160,7 +201,8 @@ function score(s,p,final=s.phase==='end'){
   }
   values[id]=s.lock[id]??(raw[id]+b)
  }
- return {values,total:Object.values(values).reduce((x,y)=>x+y,p.bonus)}
+ const extra=resonance(s,p)
+ return {values,resonance:extra,total:Object.values(values).reduce((x,y)=>x+y,p.bonus+extra)}
 }
 function zones(s){
  const z={deck:s.deck,pile:s.pile,stock:s.stock,out:s.out}
@@ -218,8 +260,9 @@ function action(s,type,id){
   return
  }
  if(type==='recruit'){
-  require(s.phase==='recruit'&&s.deck.slice(0,4).includes(id),'请选择本次寻访中的角色')
-  const batch=s.deck.splice(0,4)
+  const size=searchSize(s)
+  require(s.phase==='recruit'&&s.deck.slice(0,size).includes(id),'请选择本次寻访中的角色')
+  const batch=s.deck.splice(0,size)
   batch.splice(batch.indexOf(id),1);s.deck.push(...batch);p.hand.push(id)
   log('寻访 '+CARDS[id].name+'，待弃置');s.phase='discard';return
  }

@@ -57,9 +57,9 @@ function render(){
  const prompts={recruit:'拖一张到这里加入手牌，其余放回牌堆底。之后仍需弃一张。',draft:'拖到弃牌堆或点选后弃置。每人保留四张。',action:'拖手牌到己方编队入场，或选择替换、跳过。',discard:'弃置一张手牌或一名己方队员，完成替换。',space:'编队已满，请先选择一名己方队员弃置。',resolve:'核对技能和标记。未自动处理的效果可在调试台结算。',end:(special?'同行达成 · ':'终局 · ')+win+'获胜。可在调试台修正战力。'}
  const seats=s.players.map((x,i)=>'<button data-act="seat" data-value="'+i+'" class="seat '+(i===focusSeat?'selected':'')+'">'+(x.god?'<img src="'+card(x.god).image+'">':'')+'<div style="color:'+colors[i]+'">'+seat(i)+'　'+(x.passes?'已跳过':i===s.turn&&q!=='end'?'◆ 行动中':'')+'</div><b>'+results[i].total+'</b> 战力 <small>编队 '+x.team.length+'/'+capacity(s,x)+'　手牌 '+x.hand.length+'　'+nameOf(x.god)+'</small></button>').join('')
  let actions=''
- if(q==='recruit')actions=btn('recruit','招募 · '+nameOf(chosen),s.deck.slice(0,4).includes(chosen),'gold')
+ if(q==='recruit')actions=btn('recruit','招募 · '+nameOf(chosen),s.deck.slice(0,searchSize(s)).includes(chosen),'gold')
  if(q==='draft'||q==='space'||q==='discard')actions=btn(q==='draft'?'draft':'drop','弃置 '+nameOf(chosen),q==='draft'?selected:p.team.includes(chosen)||q==='discard'&&selected,'gold')
- if(free)actions=btn('play',selected?'入场 · '+nameOf(chosen):'选择手牌',selected,'gold')+btn('draw',s.limit!==12?'寻访 · 四选一':'摸牌替换',s.deck.length&&s.players.filter(x=>!x.passes).length>1)+btn('take','取弃牌顶',!!top)+btn('pass','跳过')
+ if(free)actions=btn('play',selected?'入场 · '+nameOf(chosen):'选择手牌',selected,'gold')+btn('draw',s.limit!==12?(searchSize(s)===5?'寻访 · 五选一':'寻访 · 四选一'):'摸牌替换',s.deck.length&&s.players.filter(x=>!x.passes).length>1)+btn('take','取弃牌顶',!!top)+btn('pass','跳过')
  if(q==='resolve')actions=btn('tools','手动结算')+btn('finish','结束回合 →',true,'jade')
  if(q==='resolve'&&s.searchBy){
   const targets=legalTargets()
@@ -67,9 +67,9 @@ function render(){
   prompts.resolve='检索基础战力不超过 7 的指定阵营角色或无名客，不可选开拓者。该角色入队后战力 −'+recruitPenalty+'，天赋照常生效。'
  }
  if(q==='end')actions=btn('history','导出记录')+btn('restart','按原种子重开')+btn('new','新对局',true,'gold')
- $('desk').innerHTML=(s.packs?'<div class="packnote">'+btn('roster','本局 '+poolFor(s.packs).length+' 张')+' <small>'+packNames(s.packs)+'</small></div>':'')+'<div class="seats">'+seats+'</div><section class="panel"><div class="row"><h3>'+seat(focusSeat)+'编队　<em>'+view.team.length+' / '+capacity(s,view)+'</em></h3><div>'+ (view.god?btn('pick','✧ '+nameOf(view.god),true,'',view.god):'未启用星神')+'</div></div><div class="stack slots">'+view.team.map(id=>'<button class="unit" data-act="pick" data-value="'+id+'"><img src="'+card(id).image+'" alt="'+nameOf(id)+'">'+markBadge(s,id)+'<b>'+results[focusSeat].values[id]+'</b><span>'+nameOf(id)+(bond(s,view,id)?' · 连携':'')+'</span></button>').join('')+Array.from({length:Math.max(0,capacity(s,view)-view.team.length)},(_,i)=>'<div class="slot">'+(i+view.team.length+1)+'</div>').join('')+'</div><small>'+(view.god?'星神　'+esc(card(view.god).skills[0]):'基础上限 '+baseCapacity(s)+' 人')+'</small>'+bonds.map(([i])=>bond(s,view,i)).filter(Boolean).map(label=>'<small><em>连携</em>　'+label+'</small>').join('')+(view.team.some(id=>trailblazers.includes(id)&&!s.off[id])?'<small><em>同行</em>　'+(together(s,view)?'已集齐':('丹恒 ＋ 三月七 ＋ 姬子或瓦尔特'+(view.god===77?'　·　阿基维利免地区位':' ＋ 另一名指定阵营队员')))+'</small>':'')+'</section>'+
+ $('desk').innerHTML=(s.packs?'<div class="packnote">'+btn('roster','本局 '+poolFor(s.packs).length+' 张')+' <small>'+packNames(s.packs)+'</small></div>':'')+'<div class="seats">'+seats+'</div><section class="panel"><div class="row"><h3>'+seat(focusSeat)+'编队　<em>'+view.team.length+' / '+capacity(s,view)+'</em></h3><div>'+ (view.god?btn('pick','✧ '+nameOf(view.god),true,'',view.god):'未启用星神')+'</div></div><div class="stack slots">'+view.team.map(id=>'<button class="unit" data-act="pick" data-value="'+id+'"><img src="'+card(id).image+'" alt="'+nameOf(id)+'">'+markBadge(s,id)+'<b>'+results[focusSeat].values[id]+'</b><span>'+nameOf(id)+(bond(s,view,id)?' · 连携':'')+'</span></button>').join('')+Array.from({length:Math.max(0,capacity(s,view)-view.team.length)},(_,i)=>'<div class="slot">'+(i+view.team.length+1)+'</div>').join('')+'</div><small>'+(view.god?'<em>共鸣 +'+results[focusSeat].resonance+' / 6</em>　'+esc(card(view.god).skills[0].slice(3))+'　达到 +4 时寻访五选一。':'基础上限 '+baseCapacity(s)+' 人')+'</small>'+bonds.map(([i])=>bond(s,view,i)).filter(Boolean).map(label=>'<small><em>连携</em>　'+label+'</small>').join('')+(view.team.some(id=>trailblazers.includes(id)&&!s.off[id])?'<small><em>同行</em>　'+(together(s,view)?'已集齐':('丹恒 ＋ 三月七 ＋ 姬子或瓦尔特 ＋ 另一名指定阵营队员'))+'</small>':'')+'</section>'+
  '<section class="panel"><div class="row"><h2><em>'+seat(s.turn)+'</em> · '+(q==='end'?'终局':q==='draft'?'起手六留四':s.extra?'额外回合':'第 '+(p.round+1)+' / '+s.limit+' 回合')+'</h2>'+Piles.bar(s,true)+'</div><div class="phase">'+prompts[q]+'</div>'+
- '<div class="stack">'+((q==='recruit'?s.deck.slice(0,4):p.hand).map(id=>face(id)).join('')||'<p>手牌已用完。</p>')+'</div><div class="flex" style="margin-top:10px">'+actions+'</div></section>'+
+ '<div class="stack">'+((q==='recruit'?s.deck.slice(0,searchSize(s)):p.hand).map(id=>face(id)).join('')||'<p>手牌已用完。</p>')+'</div><div class="flex" style="margin-top:10px">'+actions+'</div></section>'+
  '<div class="row"><small>同机测试　/　种子 '+s.seed+'　/　行动 '+s.step+'</small><small>'+esc(s.log.at(-1))+'</small></div>'
  bindDeskDrag()
  const c=card(chosen)
@@ -82,12 +82,12 @@ function openPanel(title,body){
 }
 const packSelection=()=>Array.from(modal.querySelectorAll('.packtile input:checked:not(:disabled)'),e=>+e.value)
 function packPanel(){
- const tile=(pack,i)=>'<label class="packtile"><img src="'+card(pack.ids[0]).image+'" alt=""><div><b>'+pack.key+'　'+pack.name+'</b> <em>'+pack.ids.length+' 张</em><small>'+pack.hook+'</small><span>'+pack.ids.map(nameOf).join('、')+'</span></div><input type="checkbox" value="'+i+'" '+(!i?'disabled checked':'')+'></label>'
- openPanel('阵营组局 · 试行','<div class="packbar"><select id="pn" aria-label="玩家人数">'+options([2,3,4].map(n=>[n,n+' 人 · 选 '+(n+1)+' 包']),s.n)+'</select><label>种子 <input type="number" id="ps" min="0" max="4294967295" value="'+s.seed+'"></label><button id="roll">重新随机</button><label><input type="checkbox" id="pg" '+(s.gods?'checked':'')+'> 星神</label></div><p>列车与空间站常驻。可直接勾选或取消下方卡包。每人六留四，寻访四选一。双人和三人 8 回合，四人 7 回合。</p>'+tile(PACKS[0],0)+'<div id="packgrid">'+PACKS.map((p,i)=>i?tile(p,i):'').join('')+'</div><div class="row packfoot"><div id="packcount"></div>'+btn('launchPacks','洗牌开局',true,'gold')+'</div>')
+ const tile=(pack,i)=>'<label class="packtile"><img src="'+card(pack.ids[0]).image+'" alt=""><div><b>'+pack.key+'　'+pack.name+'</b> <em>'+pack.ids.length+' 张</em><small>'+pack.hook+'　✦ '+pack.gods.map(nameOf).join('、')+'</small><span>'+pack.ids.map(nameOf).join('、')+'</span></div><input type="checkbox" value="'+i+'" '+(!i?'disabled checked':'')+'></label>'
+ openPanel('阵营组局 · 试行','<div class="packbar"><select id="pn" aria-label="玩家人数">'+options([2,3,4].map(n=>[n,n+' 人 · 选 '+(n+1)+' 包']),s.n)+'</select><label>种子 <input type="number" id="ps" min="0" max="4294967295" value="'+s.seed+'"></label><button id="roll">重新随机</button><label><input type="checkbox" id="pg" '+(s.gods?'checked':'')+'> 星神共鸣</label></div><p>列车与空间站常驻。可直接勾选或取消下方卡包。星神随卡包入选，每人随机一位，不占起手。共鸣达到 +4 时寻访五选一。双人和三人 8 回合，四人 7 回合。</p>'+tile(PACKS[0],0)+'<div id="packgrid">'+PACKS.map((p,i)=>i?tile(p,i):'').join('')+'</div><div class="row packfoot"><div id="packcount"></div>'+btn('launchPacks','洗牌开局',true,'gold')+'</div>')
  const update=()=>{
   const keys=packSelection(),missing=+$('pn').value+1-keys.length
   const ok=$('ps').value!==''&&$('ps').checkValidity()
-  $('packcount').textContent='主牌 '+poolFor(keys).length+' 张　·　'+(!ok?'请输入有效种子':missing>0?'再选 '+missing+' 包':missing<0?'请取消 '+(-missing)+' 包':'已选 '+keys.length+' 包')
+  $('packcount').textContent='主牌 '+poolFor(keys).length+' 张　·　星神 '+godsFor(keys).length+' 位　·　'+(!ok?'请输入有效种子':missing>0?'再选 '+missing+' 包':missing<0?'请取消 '+(-missing)+' 包':'已选 '+keys.length+' 包')
   modal.querySelector('[data-act="launchPacks"]').disabled=!!missing||!ok
  }
  function select(keys){for(const el of modal.querySelectorAll('#packgrid input'))el.checked=keys.includes(+el.value);update()}
@@ -131,7 +131,7 @@ document.addEventListener('click',e=>{
  if(a==='pile')return openPanel(Piles.title(s),Piles.panel(s,true))
  if(a==='deckInfo')return gallery(s.packs?poolFor(s.packs):main,'本局全部主牌 · 牌堆剩余 '+s.deck.length+' 张')
  if(a==='tools'&&s.phase!=='recruit')return tools()
- if(a==='legend')return openPanel('标记速查','<article class="rules">'+RULES.split('## 6　标记速查')[1].split('\n').filter(Boolean).map(l=>ruleLine(l,esc)).join('')+'</article>')
+ if(a==='legend')return openPanel('标记速查','<article class="rules">'+RULES.split('## 6　标记速查')[1].split('## ')[0].split('\n').filter(Boolean).map(l=>ruleLine(l,esc)).join('')+'</article>')
  if(a==='rules')return openPanel('说明书', '<article class="credits"><p>《指尖寰宇》是 Keyan Zhang 制作的非官方同人桌游，仅供免费试玩与交流，不作商业用途。</p><p>本作使用的角色名称、形象、立绘、图标和背景等素材来自米哈游《崩坏：星穹铁道》。相关素材及联动内容的权利归米哈游及各自权利人所有。</p><p>桌游规则、卡牌数值和技能效果为同人设计，与原作游戏内容有所不同。</p></article><article class="rules">'+btn('legend','标记速查')+RULES.split('\n').map(l=>l.startsWith('#')?'<h2>'+l.replace(/^#+ /,'')+'</h2>':ruleLine(l,esc)).join('')+'</article>')
  if(a==='history')return openPanel('行动记录',btn('export','保存对局记录')+s.log.map(esc).map(t=>'<p>'+t+'</p>').join(''))
  if(a==='export'){
@@ -145,7 +145,7 @@ document.addEventListener('click',e=>{
   const keys=packSelection(),game=setup(+$('pn').value,+$('ps').value,'draw',$('pg').checked,undefined,keys)
   modal.close();focusSeat=0;chosen=game.players[0].hand[0];return change(()=>{s=game})
  }
- if(a==='new')return openPanel('新对局 · 全牌池','<div id="opts">'+btn('packs','试用阵营组局',true,'jade')+'<label>玩家人数<select id="num">'+options([2,3,4].map(n=>[n,n+' 人']),s.n)+'</select></label><small>双人和三人 8 回合 · 四人 7 回合 · 寻访四选一</small><label>起手方式<select id="mode">'+options([['draw','随机 · 六留四'],['preset','教学 · 原版四组'],['test','扩展 · 新牌试组']],'draw')+'</select></label><label>随机种子<input id="seed" type="number" value="'+(Date.now()%1000000)+'"></label><label><input id="god" style="display:inline;width:auto" type="checkbox" checked> 启用星神（手动执行开局技能）</label>'+btn('start','开始对局',true,'gold')+'</div>')
+ if(a==='new')return openPanel('新对局 · 全牌池','<div id="opts">'+btn('packs','试用阵营组局',true,'jade')+'<label>玩家人数<select id="num">'+options([2,3,4].map(n=>[n,n+' 人']),s.n)+'</select></label><small>双人和三人 8 回合 · 四人 7 回合 · 默认寻访四选一</small><label>起手方式<select id="mode">'+options([['draw','随机 · 六留四'],['preset','教学 · 原版四组'],['test','扩展 · 新牌试组']],'draw')+'</select></label><label>随机种子<input id="seed" type="number" value="'+(Date.now()%1000000)+'"></label><label><input id="god" style="display:inline;width:auto" type="checkbox" checked> 启用星神共鸣（达到 +4 时寻访五选一）</label>'+btn('start','开始对局',true,'gold')+'</div>')
  if(a==='fetch'||a==='skipSearch')return change(()=>{
   if(a==='fetch'){
    const x=+$('target').value

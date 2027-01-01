@@ -9,8 +9,8 @@ const Duel=(()=>{
  const growth=[2,7,8,11,14,17,19,25,28,29,30,31,32,33,34,40,48,50,81,83,84,85,86,87,92,103,104,106,107,110,35,113,114]
  const attack=[5,9,15,21,23,112,36,38,51,52,54,80,82,84,93,97,91,102,105,109]
  const paths=[...new Set(main.map(i=>C[i].path))]
- function create(n,seed,packs,style=0){
-  const s=setup(n,seed,'draw',false,normalLimit(n),packs)
+ function create(n,seed,packs,style=0,patron=0){
+  const s=setup(n,seed,'draw',!!patron,normalLimit(n),packs,Math.max(0,patron))
   Object.assign(s,{paths:{},addedElements:{},guard:{},echo:{},watch:{},negative:{},shield:{},history:[],first:(seed>>>5)%n})
   s.players.forEach((p,k)=>{p.style=k===0?0:style||1+(k-1+seed)%3;p.title=['你','银羽','青岚','赤霄'][k]})
   return s
@@ -44,6 +44,7 @@ const Duel=(()=>{
    const delta=opts.map(i=>worth(s,p,[...without(t,i),first],without(h,i))-now)
    choices.push(['take',0,Math.max(...delta)+.2])
   }
+  const current=resonance(s,p)
   if(t.length<capacity(s,p))for(const i of h){
    let v=benefit(p,i)
    if(!t.length&&[13,39,42,49,55,78,83,98,99,100,107,115,117].includes(i))v=0
@@ -55,6 +56,10 @@ const Duel=(()=>{
    if(i===78&&t.some(x=>[29,55].includes(x)))v+=3
    if(i===98&&t.includes(94))v+=3
    if(t.length+h.length>=capacity(s,p)&&growth.includes(i))v*=.65
+   if(p.god){
+    const next=resonance(s,{...p,team:[...t,i]})
+    v+=next-current+(current<4&&next>=4?2:0)
+   }
    choices.push(['play',i,v+base(i)*.04])
   }
   return best(choices,a=>a[2]).slice(0,2)
@@ -399,9 +404,9 @@ const Duel=(()=>{
     if(s.phase==='space')drop()
     resolve(k,id,id,startTeam[k])
    }else if(type==='draw'){
-    const batch=s.deck.slice(0,4)
+    const batch=s.deck.slice(0,searchSize(s))
     const x=chooseFor('hand',k,'寻访 · 选一张加入手牌',batch,i=>worth(s,p,p.team,[...p.hand,i]))
-    action(s,'recruit',x);say(k===human?'寻访'+name(x):'寻访一张牌');drop()
+    action(s,'recruit',x);say((batch.length===5?'共鸣 · 五选一 · ':'')+(k===human?'寻访'+name(x):'寻访一张牌'));drop()
    }else if(type==='take'){say('接应'+name(start.pile[0]));drop()}
    else if(type==='pass')say('跳过，手牌补入空位')
    fit()
@@ -409,6 +414,10 @@ const Duel=(()=>{
    action(s,'finish')
    const arrived=p.team.filter(i=>!startTeam[k].includes(i)&&i!==id)
    if(arrived.length)say('新队员 '+arrived.map(name).join('、'))
+   if(s.gods)for(const q of ps){
+    const now=resonance(s,q),prev=resonance(start,start.players[q.seat])
+    if(now!==prev)say(q.title+' · '+name(q.god)+'共鸣 +'+prev+' → +'+now)
+   }
    s.history.push({actor:k,step:start.step,text:messages.join(' · '),...(type==='play'?{played:id}:{}),...(routes.length?{routes}:{})})
    return {state:s}
   }catch(e){

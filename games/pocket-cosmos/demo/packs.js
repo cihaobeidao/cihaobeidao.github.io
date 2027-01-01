@@ -1,5 +1,5 @@
 'use strict'
-// 组包只改变本局入选名单，角色的阵营和技能仍由牌库决定。
+// 每包附带的星神单独发放。跨包重复的星神只有一张。
 const PACKS=[
  ['列车与空间站','同行胜利 · 检索与智识',[1,37,3,24,27,110,30,2,10,11,43,86]],
  ['贝洛伯格','朗道一家 · 地火与筑城者',[31,22,23,26,7,16,5,8,15,4,25,6]],
@@ -10,7 +10,13 @@ const PACKS=[
  ['翁法罗斯','黄金裔 · 多命途计分',[85,87,88,89,90,91,92,93,94,97,98,101]],
  ['星核猎手与二相乐园','猎手联动 · 欢愉与锁定',[36,33,35,52,107,109,106,108,46,103,104,116]],
  ['异界来客','英灵与异界 · 手牌换战力',[95,96,111,112,117,118]]
-].map(([name,hook,ids],i)=>({name,hook,ids,key:'★ABCDEFGH'[i]}))
+].map(([name,hook,ids],i)=>{
+ const key='★ABCDEFGH'[i]
+ return {name,hook,ids,key,gods:list(68,77).filter(id=>CARDS[id].packCodes.includes(key))}
+})
+function godsFor(keys){
+ return keys?[...new Set([0,...keys].flatMap(i=>PACKS[i].gods))]:list(68,77)
+}
 function randomPacks(n,seed){
  const state={rand:(seed^0x5c3f8da1)>>>0}
  return shuffle(state,[1,2,3,4,5,6,7,8]).slice(0,n+1).sort((a,b)=>a-b)
