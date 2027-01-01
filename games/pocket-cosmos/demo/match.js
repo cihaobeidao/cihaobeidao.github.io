@@ -87,14 +87,27 @@ const Duel=(()=>{
  }
  function run(start,cmd,answers=[],human=0){
   const s=structuredClone(start),ps=s.players,k=s.turn,p=active(s),messages=[]
-  let cursor=0
+  let cursor=0,locked=false
+  // A human can retract an uncommitted play only while every choice is public.
+  // Recompute the boundary on replay so restoring a pending job cannot bypass it.
+  const visible=i=>start.players[human].hand.includes(i)||start.pile.includes(i)||
+   start.stock.includes(i)||start.players.some(q=>q.team.includes(i))
   const ask=(who,title,items,rank=()=>0,optional=false,labels=null,context=0,destination=null)=>{
    if(!items.length)return null
    if(who!==human){
+    locked=true
     const x=best(items,rank)
     return optional&&rank(x)<=0?null:x
    }
-   if(cursor===answers.length)throw {question:{title,items,optional,labels,context,destination}}
+   if(k===human&&cmd[0]==='play'&&!locked){
+    locked=s.rand!==start.rand||(!labels&&items.some(i=>!visible(i)))||
+     p.hand.some(i=>!visible(i))||s.pile.some(i=>!visible(i))||
+     ps.some(q=>q.team.some(i=>!visible(i)))
+   }
+   if(cursor===answers.length){
+    const retract=k===human&&cmd[0]==='play'&&!locked
+    throw {question:{title,items,optional,labels,context,destination,retract}}
+   }
    const x=answers[cursor++]
    if(x===null&&optional)return null
    if(!items.includes(x))throw Error('选项不在本次候选中')

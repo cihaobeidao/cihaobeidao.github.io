@@ -77,6 +77,7 @@ function configure(reset=false){
  </section>`
 }
 function show(title,body,cls='',back=false){
+ if(!back)previous=null
  clearTimeout(timer);popup.className=cls
  popup.innerHTML='<header class="flex">'+(back?circle('back','返回'):'')+'<h2>'+title+'</h2>'+circle('close','关闭')+'</header><div class="inside">'+body+'</div>'
  popup.scrollTop=0
@@ -100,7 +101,7 @@ function showPatron(k){
  show(q.title+' · '+cn(i),' <div class="patron-info">'+art(i)+'<div><b>'+C[i].path+'　共鸣 +'+points+' / 6</b><p>'+C[i].skills[0].slice(3)+'</p><p>'+(q.passes?'已跳过':searchLabel(view,q))+'。只剩一人行动时固定二选一。共鸣已计入编队总战力，随场面变化。</p></div></div>')
 }
 function preview(i){
- previous=popup.open?{html:popup.innerHTML,cls:popup.className,scroll:popup.scrollTop,query:popup.querySelector(".discard-query")?.value}:null
+ previous=popup.open?{html:popup.innerHTML,cls:popup.className,scroll:popup.scrollTop,query:popup.querySelector(".discard-query")?.value,parent:previous}:null
  show(cn(i),markDetails(scene==='play'||scene==='result'?view:null,i,true)+art(i),'zoom',!!previous)
 }
 function gallery(ids){return '<div class="gallery">'+ids.map(i=>button('zoom',art(i,true),'mini',i)).join('')+'</div>'}
@@ -153,6 +154,33 @@ function schedule(){
  },Math.max(settings.speed===1?1050:300,animationUntil-performance.now()))
 }
 function play(cmd){job={cmd,answers:[]};update()}
+function retractPlay(back=false){
+ if(!job||!question?.retract||s.turn!==0||job.cmd[0]!=='play')return
+ selected=job.cmd[1]
+ if(back&&job.answers.length)job.answers.pop()
+ else job=null
+ update()
+ if(!job)note('已撤回出牌，仍是你的回合')
+}
+function cancelChoice(){
+ if(!question||popup.open||scene!=='play')return
+ if(question.retract)return retractPlay()
+ if(question.optional&&question.context!==44){
+  job.answers.push(null);return update()
+ }
+ note('这一步需要完成选择')
+}
+window.addEventListener('keydown',e=>{
+ if(e.key!=='Escape'||e.repeat||popup.open||!question||scene!=='play'||document.body.classList.contains('card-dragging'))return
+ e.preventDefault();cancelChoice()
+},true)
+root.addEventListener('contextmenu',e=>{
+ if(!e.target.closest('.veil')||popup.open||e.pointerType==='touch')return
+ e.preventDefault();cancelChoice()
+})
+root.addEventListener('click',e=>{
+ if(e.target.matches('.veil')&&question?.retract)retractPlay()
+})
 function update(){
  animationUntil=0
  const before=s,cmd=job?.cmd
@@ -170,10 +198,10 @@ function update(){
  while(!job&&s.phase==='draft'&&s.turn!==0)s=Duel.run(s,Duel.decide(s),[],-1).state
  if(!job)view=s
  if(!selected||!view.players[0].hand.includes(selected))selected=view.players[0].hand[0]||view.players[0].team.at(-1)
- save()
  if(s.phase==='end'&&!job)results()
  else render()
  if(cmd&&!job&&cmd[0]!=='draft')showEffects(before,s,cmd)
+ save()
  schedule()
 }
 function topbar(){
@@ -282,6 +310,46 @@ function bindTableDrag(){
  if(draw)CardDrag.bind(find('.stock-count'),[find('.arena .hand'),draw],'寻访',()=>draw.click())
  if(take)CardDrag.bind(bin,[team,take],'接应',()=>take.click())
 }
+// Render the same public frame live and from the action history. A replay
+// needs no simulation, target selection or hidden information.
+function actionFrame(record,review=false){
+ const {kind,lead,from,to,details,rows}=record.visual
+ const label={play:'打出',draw:'寻访',take:'接应',claim:'认领星神',pass:'跳过'}[kind]
+ const actor=escapeText(s.players[record.actor].title)
+ const title=lead?cn(lead):kind==='pass'?'结束行动':'主牌堆'
+ const face=lead?art(lead):'<span class="action-back">'+icon(kind==='pass'?'speed':'cards')+'</span>'
+ const rendered=review?rows:rows.slice(0,3)
+ const portraits=rendered.map(({id,seat,text,tone},i)=>{
+  const owner=seat!=null?escapeText(s.players[seat].title)+' · ':''
+  const content=art(id)+'<span><small>'+owner+cn(id)+'</small><b>'+escapeText(text)+'</b></span>'
+  return '<div class="action-hit '+tone+'" style="--i:'+i+'">'+(review?button('inspect',content,'mini',id):content)+'</div>'
+ }).join('')
+ const more=rows.length-rendered.length
+ const scoreLine='<div class="action-score">编队战力 <span>'+from+'</span> → <b>'+to+'</b></div>'
+ return '<div class="action-frame'+(review?' reviewing':'')+'"><div class="action-lead">'+
+  (review&&lead?button('inspect',face,'mini',lead):face)+'</div><div class="action-body">'+
+  '<div class="action-actor">'+actor+'　/　'+label+'</div><h3>'+title+'</h3>'+
+  (details.length?'<div class="action-change">'+details.map(escapeText).join('　')+'</div>':'')+
+  '<div class="action-hits">'+portraits+'</div><div class="action-foot">'+scoreLine+(more?'<em>另 '+more+' 项</em>':'')+'</div></div></div>'
+}
+function reviewAction(index){
+ const record=s.history[index]
+ if(!record?.visual)return
+ const back=popup.open
+ previous=back?{html:popup.innerHTML,cls:popup.className,scroll:popup.scrollTop}:null
+ show('行动回放 · '+record.step,actionFrame(record,true)+'<p>'+escapeText(record.text)+'</p>'+
+  button('repeat','再看一次','',index),'action-review',back)
+}
+function displayAction(board,record,quick,reduced){
+ const layer=document.createElement('div')
+ layer.className='action-stage'+(quick?' quick':'')
+ layer.setAttribute('aria-hidden','true')
+ layer.innerHTML=actionFrame(record)
+ board.append(layer)
+ const life=quick?430:1320
+ setTimeout(()=>layer.remove(),life)
+ return reduced?0:life*.76
+}
 // Compare committed positions only: opening a choice or replaying its answers never fires an effect.
 function showEffects(before,after,cmd){
  const source=cmd[0]==='play'?cmd[1]:0
@@ -342,9 +410,23 @@ function showEffects(before,after,cmd){
  }
  const summary=board.querySelector('.latest .route-summary')
  if(summary)summary.textContent=SkillFx.describe(routes,cn,effects)
+ const record=after.history.at(-1)
+ record.visual=SkillFx.summary(before,after,cmd,routes,entrants,effects)
+ const latest=board.querySelector('.latest')
+ if(latest&&!latest.querySelector('.review-action'))latest.insertAdjacentHTML('beforeend',button('review','回放','review-action',after.history.length-1))
+ const delay=before.turn===0?0:displayAction(board,record,quick,reduced)
+ if(before.turn!==0)animationUntil=Math.max(animationUntil,performance.now()+(quick?515:1570))
  if(reduced)return
+ if(delay){
+  animationUntil=Math.max(animationUntil,performance.now()+delay+(routes.length?(quick?515:1520):duration))
+  setTimeout(()=>{if(board.isConnected)animateTable()},delay)
+ }else animateTable()
+ function animateTable(){
  const {hits,launches,end}=SkillFx.draw(board,before,routes,cards,effects,quick)
- if(end)animationUntil=Math.max(animationUntil,performance.now()+end+50)
+ if(end&&performance.now()+end>animationUntil){
+  animationUntil=performance.now()+end+30
+  schedule()
+ }
  for(const id of entrants){
   effect(id,'arrival')
   cards.get(id)?.animate?.([{opacity:.58,transform:'translateY(7px) scale(.96)'},{opacity:1,transform:'none'}],{duration:quick?115:215,easing:'ease-out'})
@@ -364,6 +446,7 @@ function showEffects(before,after,cmd){
    badge.textContent='战技'
    log.prepend(badge)
   }
+ }
  }
 }
 function render(){
@@ -392,6 +475,7 @@ function render(){
  const actions=button('play',icon('sword')+'入场','primary','',!myTurn||!me.hand.includes(selected))+button('draw',icon('cards')+searchLabel(view,me,true),'', '',!myTurn||!canSearch(s))+button('take','接应'+(s.pile.length?' · '+cn(s.pile[0]):''),'','',!myTurn||!s.pile.length)+button('pass','跳过','', '',!myTurn)
  const board='<div class="arena count'+s.n+'">'+banner+godRow(view,me)+view.players.slice(1).map((p,i)=>seat(p,i+1)).join('')+'<div class="latest" aria-live="polite">'+last+hint+'</div>'+seat(me,0)+'<div class="hand">'+(hand||'<p>暂无手牌</p>')+'</div><div class="commands">'+actions+'</div></div>'
  root.innerHTML=topbar()+'<div class="layout '+(inDraft?'initial':'battle')+'">'+(inDraft&&myTurn?draft:board)+side+'</div>'
+ if(log?.visual)root.querySelector('.latest')?.insertAdjacentHTML('beforeend',button('review','回放','review-action',view.history.length-1))
  syncSelection()
  if(question)promptChoice()
  bindTableDrag()
@@ -409,7 +493,14 @@ function promptChoice(){
  const attacker=recentPlay?.played
  const source=context||attacker
  const description=(attacker?active(s).title+' · '+cn(attacker)+'　':'')+(C[source]?.skills.find(x=>x.startsWith('战技'))||'')
- root.insertAdjacentHTML('beforeend','<div class="veil'+(attacker?' reacting':'')+'"><section class="choice glass"><h2>'+title+'</h2><p>'+(description||'选择一项继续本次行动')+'</p><div class="choices '+(labels?'plain':'')+'">'+cards+'</div>'+pad+'<div class="row">'+(optional?button('skip','不发动 / 停止选择','primary'):'')+button('home','保存并返回','link')+'</div></section></div>')
+ const skipLabel=context===44?'弃掉剩余牌':context===40?'直接入队':context===112?'不强化':attacker?'不响应':job.answers.length?'停止选择':'不发动'
+ const undo=question.retract?(job.answers.length?button('stepBack','上一步'):'')+button('retract','撤回出牌','retract'):''
+ const controls=undo+(optional?button('skip',skipLabel,'primary'):'')
+ const keyTip=question.retract?'Esc / 右键撤回':optional&&context!==44?'Esc / 右键跳过':''
+ const toolbar=controls?'<div class="choice-tools"><small>'+keyTip+'</small>'+controls+'</div>':''
+ const sourceArt=source?button('inspect',art(source),'choice-source mini',source):''
+ const intro='<div class="choice-intro">'+sourceArt+'<div><h2>'+title+'</h2><p>'+(description||'选择一项继续本次行动')+'</p></div></div>'
+ root.insertAdjacentHTML('beforeend','<div class="veil'+(attacker?' reacting':'')+'"><section class="choice glass">'+toolbar+intro+'<div class="choices '+(labels?'plain':'')+'">'+cards+'</div>'+pad+'<div class="row">'+button('home','保存并返回','link')+'</div></section></div>')
 }
 function results(){
  switchTo('result')
@@ -461,7 +552,7 @@ document.addEventListener('click',async e=>{
  if(op==='full'){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{note('请使用浏览器全屏功能')}return}
  if(op==='home')return home()
  if(op==='close')return closePanel()
- if(op==='back'&&previous){popup.innerHTML=previous.html;popup.className=previous.cls;if(previous.query)popup.querySelector('.discard-query').value=previous.query;popup.scrollTop=previous.scroll;if(byId('filter')){byId('filter').value=filter;byId('category').value=tab}previous=null;return}
+ if(op==='back'&&previous){popup.innerHTML=previous.html;popup.className=previous.cls;if(previous.query)popup.querySelector('.discard-query').value=previous.query;popup.scrollTop=previous.scroll;if(byId('filter')){byId('filter').value=filter;byId('category').value=tab}previous=previous.parent||null;return}
  if(op==='credits')return show('关于《指尖寰宇》','<article class="credits"><p>《指尖寰宇》是 Keyan Zhang 制作的非官方同人桌游，仅供免费试玩与交流，不作商业用途。</p><p>本作使用的角色名称、形象、立绘、图标和背景等素材来自米哈游《崩坏：星穹铁道》。相关素材及联动内容的权利归米哈游及各自权利人所有。</p><p>桌游规则、卡牌数值和技能效果为同人设计，与原作游戏内容有所不同。</p></article>')
  if(op==='rules')return rules()
  if(op==='library')return library()
@@ -487,11 +578,21 @@ document.addEventListener('click',async e=>{
  if(op==='speed'){settings.speed=settings.speed===1?3:1;storeLocal(prefs,settings);el.innerHTML=icon('speed')+settings.speed+'×';return schedule()}
  if(op==='packs')return show('主牌堆剩余 '+view.deck.length+' 张','<p>本局全部主牌名单，含已发出和弃置的牌。下方顺序与抽牌顺序无关。</p><p>'+(view.packs?packNames(view.packs):'全部主牌')+'　·　种子 '+view.seed+'</p>'+(view.gods?'<p>星神共鸣　'+view.players.map(p=>p.title+' · '+(p.god?cn(p.god):'未认领')).join('　')+'</p>':'')+gallery(view.packs?poolFor(view.packs):main),'wide')
  if(op==='pile')return show(Piles.title(view),Piles.panel(view),'pile-dialog')
+ if(op==='review')return reviewAction(i)
+ if(op==='repeat'){
+  const frame=popup.querySelector('.action-frame')
+  if(frame)frame.outerHTML=actionFrame(s.history[i],true)
+  return
+ }
  if(op==='log')return show('对局记录',s.history.slice().reverse().map(r=>{
-  const replay=r.played?button('inspect',icon('eye')+cn(r.played),'review-card',r.played):''
+  const replay=(r.visual?button('review','回放','review-action',s.history.indexOf(r)):'')+(r.played?button('inspect',icon('eye')+cn(r.played),'review-card',r.played):'')
   return '<p><b>'+(r.step?r.step+'　'+s.players[r.actor].title+'　':'')+'</b>'+replay+(r.routes?escapeText(SkillFx.describe(r.routes,cn))+'<br>':'')+r.text+'</p>'
  }).join('')||'<p>正在选择起手牌</p>')
- if(op==='answer'||op==='skip'){job.answers.push(op==='skip'?null:question.items[i]);return update()}
+ if(op==='stepBack'||op==='retract')return retractPlay(op==='stepBack')
+ if(op==='answer'||op==='skip'){
+  if(!question||!job||op==='skip'&&!question.optional)return
+  job.answers.push(op==='skip'?null:question.items[i]);return update()
+ }
  if(op==='pick'){
   if(s.phase==='draft'&&s.turn===0){
    if(marked.includes(i))marked=marked.filter(x=>x!==i)

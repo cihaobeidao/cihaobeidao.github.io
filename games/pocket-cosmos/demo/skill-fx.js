@@ -98,5 +98,39 @@ const SkillFx=(()=>{
   }
   return {hits,launches,end}
  }
- return {describe,draw}
+ // Store only public faces and numeric deltas. In particular, a search never
+ // records its options or the identity of the card that went into a hand.
+ function summary(before,after,cmd,routes,entrants,effects){
+  const k=before.turn,p=after.players[k],prev=before.players[k],kind=cmd[0]
+  const lead=kind==='play'||kind==='claim'?cmd[1]:kind==='take'?before.pile[0]:0
+  const rows=new Map()
+  const team=(state,i)=>state.players.find(q=>q.team.includes(i))
+  function add(i,label='',tone='other'){
+   if(!i||rows.has(i))return
+   const now=team(after,i),prior=team(before,i)
+   const [color,change]=effects.get(i)||[]
+   const inactive=now&&after.off[i]&&!before.off[i]&&trailblazers.includes(i)
+   const tags=[label,inactive?change?.replace('失效','同行失效'):change].filter(Boolean)
+   if(!tags.length)tags.push(now?'入队':'离场')
+   rows.set(i,{id:i,seat:(now||prior)?.seat,text:[...new Set(tags)].join(' · '),tone:inactive?'harm':color||tone})
+  }
+  for(const {to,note} of routes)add(to,note||(!effects.has(to)?'目标':''))
+  for(const i of entrants)if(i!==lead)add(i,CARDS[i].kind==='衍生物'?'召唤':'入队','gain')
+  for(const i of after.pile)if(!before.pile.includes(i))add(i,'弃置','harm')
+  for(const q of before.players)for(const i of q.team){
+   if(!team(after,i))add(i,after.players.some(x=>x.hand.includes(i))?'回手':'离场','harm')
+  }
+  for(const [i] of effects)if(i!==lead)add(i)
+  const bonus=resonance(after,p)-resonance(before,prev)
+  const hand=p.hand.length-prev.hand.length+(kind==='play'?1:0)
+  const details=[]
+  if(lead&&effects.has(lead))details.push('自身 '+effects.get(lead)[1])
+  if(kind==='draw')details.push('看 '+Math.min(searchSize(before),before.deck.length)+' 选 1')
+  if(kind==='play'&&hand>0)details.push('手牌 +'+hand)
+  if(kind==='claim'||bonus)details.push('共鸣 '+(bonus>=0?'+':'')+bonus)
+  if(after.extra&&after.turn===k)details.push('额外回合')
+  const from=score(before,prev).total,to=score(after,p).total
+  return {kind,lead,from,to,details,rows:[...rows.values()]}
+ }
+ return {describe,draw,summary}
 })()
