@@ -57,7 +57,7 @@ const Piles=(()=>{
  }
  function title(state){return '弃牌堆 · '+state.pile.length+' 张'}
  function panel(state,desk=false){
-  if(state.phase==='draft')return '<p>起手选牌结束后，所有弃牌混洗组成公共弃牌堆。</p>'
+  if(state.phase==='draft')return '<p>起手选牌时，每人可以调度一次。全员补足 5 张后，换出的牌混洗组成公共弃牌堆。无人换牌时，弃牌堆起始为空。</p>'
   if(!state.pile.length)return '<p>弃牌堆为空，暂时无法接应。</p>'
   const rows=state.pile.map((id,i)=>{
    const c=CARDS[id]

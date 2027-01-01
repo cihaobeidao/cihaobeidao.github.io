@@ -36,6 +36,8 @@ em{font-style:normal;color:var(--gold)}
 .flex button{flex:auto}
 .stack{display:flex;gap:10px;overflow-x:auto;padding:9px 4px;scrollbar-width:thin}
 .card{position:relative;flex:0 0 clamp(120px,11vw,184px);background:#0a1222;border:1px solid #465675;border-radius:8px;overflow:hidden;display:block;padding:0}
+.card.swap-out{outline:2px solid #ff9b99}.card.swap-out img{opacity:.5}
+.card.swap-out::after{content:'换出';position:absolute;inset:40% 0 auto;background:#7c283bea;color:white;padding:6px 0}
 .card img{display:block;width:100%;aspect-ratio:897/1497;object-fit:cover}
 .card:hover:enabled,.card.picked{transform:translateY(-3px);outline:2px solid var(--gold)}
 .slot,.unit{flex:1 0 max(72px,calc((100% - 70px)/8));max-width:130px;height:clamp(94px,8.7vw,150px);border:1px dashed #405777;display:grid;place-items:center;color:#57718e;border-radius:8px}

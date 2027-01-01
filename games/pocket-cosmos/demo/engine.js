@@ -38,7 +38,10 @@ function setup(n=2,seed=4801,mode='preset',gods=true,limit=normalLimit(n),packs=
   s.players.push({seat:i,hand,team:[],god:gods?pantheon[i]:0,passes:false,round:0,bonus:0})
  }
  s.deck=shuffle(s,roster.filter(id=>!s.players.some(p=>p.hand.includes(id))))
- if(mode==='draw')for(const p of s.players)p.hand=s.deck.splice(0,6)
+ if(mode==='draw'){
+  s.mulligans=[]
+  for(const p of s.players)p.hand=s.deck.splice(0,5)
+ }
  s.log.push('种子 '+seed+' · '+n+' 人开局 · '+limit+' 回合')
  if(packs)s.log.push('本局 '+roster.length+' 张 · '+packNames(packs))
  return s
@@ -255,8 +258,20 @@ function action(s,type,id){
   p.passes=true;log('跳过，停止行动')
  }
  if(type==='draft'){
-  require(s.phase==='draft'&&p.hand.includes(id));discard(id)
-  if(p.hand.length===4&&++s.turn===s.n){s.turn=0;s.phase='action';shuffle(s,s.pile)}
+  require(s.phase==='draft'&&s.mulligans?.length===s.turn,'调度已结束')
+  require(Array.isArray(id)&&id.length<=5&&new Set(id).size===id.length&&id.every(x=>p.hand.includes(x)),'只能选择自己的起手牌，每张限选一次')
+  const choices=[...s.mulligans,id.slice()]
+  // Keep all decisions private until everyone has confirmed. Never trigger discard skills here.
+  if(choices.length<s.n){s.mulligans=choices;s.turn++;return}
+  require(s.players.every((q,j)=>q.hand.length===5&&choices[j].every(x=>q.hand.includes(x)))&&s.deck.length>=choices.flat().length,'起手牌或牌堆已被手动修改')
+  for(const [j,q] of s.players.entries()){
+   q.hand=q.hand.filter(x=>!choices[j].includes(x)).concat(s.deck.splice(0,choices[j].length))
+  }
+  s.pile.push(...choices.flat())
+  shuffle(s,s.pile)
+  s.log.push('起手调度 · '+choices.map((a,j)=>'P'+(j+1)+' 换 '+a.length+' 张').join('，'))
+  delete s.mulligans
+  s.turn=0;s.phase='action'
   return
  }
  if(type==='recruit'){

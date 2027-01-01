@@ -74,7 +74,7 @@ function configure(reset=false){
  ${group('组牌方式','pool',[['packs','阵营组局'],['all','全部 96 张']])}
  <div class="roster">${packs?'<div class="flex"><small>本局 '+poolFor(packs).length+' 张主牌</small>'+button('reroll','↻　换一组','link')+'</div>'+packNames(packs):'全部主牌共同洗混，所有阵营均可登场。'}</div>
  ${button('pantheon',icon('star')+'星神共鸣 <b>'+(config.patron>0?cn(config.patron):config.patron?'随机':'关闭')+'</b><small>'+gods.length+' 位可选　›</small>','patron-setting')}
- <div class="flex"><p>六留四 · 随机先手</p>${button('start','开始对战 '+icon('arrow'),'primary')}</div>
+ <div class="flex"><p>起手 5 张 · 调度一次 · 随机先手</p>${button('start','开始对战 '+icon('arrow'),'primary')}</div>
  </section>`
 }
 function show(title,body,cls='',back=false){
@@ -111,7 +111,7 @@ function listCards(){
 }
 function rules(){
  const blocks=RULES.split('## ').slice(1).map(b=>{const [t,...lines]=b.trim().split('\n');return '<details><summary>'+t+'</summary>'+lines.filter(Boolean).map(l=>ruleLine(l,escapeText)).join('')+'</details>'})
- show('游戏规则 · 1.4','<article><strong>收集队员，在终局取得最高战力，或集齐同行阵容直接获胜。</strong><p>起手六张弃两张。每回合选择入场、寻访、接应或跳过。只有从手牌打出才发动战技。跳过会让手牌补满空位，并结束你在本局的行动。</p><p>拖手牌到自己的编队可入场。拖主牌堆到手牌可寻访，拖弃牌堆顶到自己的编队可接应。拖出高亮区松开或按 Esc 取消。</p><p>角色修订版新增独立的衣匠。「连携」提示两名搭档在场，实际收益仍按卡面时机结算。</p><p>开局可选一位随卡包入选的星神。共鸣达到 +4 时寻访五选一。轮抽仅供实体桌或 TTS 手动结算。</p>'+blocks.splice(5,1).join('')+blocks.join('')+'</article>')
+ show('游戏规则 · 1.4','<article><strong>收集队员，在终局取得最高战力，或集齐同行阵容直接获胜。</strong><p>起手 5 张，可一次换掉任意数量的牌，也可以全部保留。所有人补足 5 张后，将换出的牌混洗组成公共弃牌堆。每回合选择入场、寻访、接应或跳过。只有从手牌打出才发动战技。跳过会让手牌补满空位，并结束你在本局的行动。</p><p>拖手牌到自己的编队可入场。拖主牌堆到手牌可寻访，拖弃牌堆顶到自己的编队可接应。拖出高亮区松开或按 Esc 取消。</p><p>角色修订版新增独立的衣匠。「连携」提示两名搭档在场，实际收益仍按卡面时机结算。</p><p>开局可选一位随卡包入选的星神。共鸣达到 +4 时寻访五选一。轮抽仅供实体桌或 TTS 手动结算。</p>'+blocks.splice(5,1).join('')+blocks.join('')+'</article>')
 }
 function save(){
  saved={s,job,marked,selected,config}
@@ -125,6 +125,11 @@ function start(){
 }
 function resume(){
  switchTo('play');({s,job,marked,selected}=saved);config=saved.config||config;lastMove=s.step
+ if(s.phase==='draft'&&!s.mulligans){
+  s=Duel.create(s.n,s.seed,s.packs,config.style,s.gods?s.players[0].god:0)
+  job=null;marked=[];selected=s.players[0].hand[0]
+  note('开局规则已更新，已按原种子重新发放 5 张起手牌')
+ }
  const legacy=!s.addedElements
  s.addedElements??={}
  s.players.forEach((p,i)=>p.seat=i)
@@ -157,7 +162,7 @@ function update(){
    if(s.step!==lastMove&&s.turn===0&&s.phase==='action'){clickSound(true);lastMove=s.step}
   }
  }
- // Finish the hidden CPU draft without rendering six intermediate hands.
+ // All players commit before the replacement hands are dealt.
  while(!job&&s.phase==='draft'&&s.turn!==0)s=Duel.run(s,Duel.decide(s),[],-1).state
  if(!job)view=s
  if(!selected||!view.players[0].hand.includes(selected))selected=view.players[0].hand[0]||view.players[0].team.at(-1)
@@ -226,7 +231,8 @@ function syncSelection(){
  const confirm=root.querySelector('[data-op=draft]')
  if(confirm){
   byId('discardCount').textContent=marked.length
-  confirm.disabled=marked.length!==2
+  confirm.querySelector('span').textContent=marked.length?'确认换 '+marked.length+' 张':'全部保留'
+  byId('toggleAll').textContent=marked.length===5?'全部取消':'全部选中'
  }
  showDetail(recentPlay?.played||selected)
 }
@@ -256,7 +262,7 @@ function bindTableDrag(){
  if(job||s.turn!==0)return
  if(s.phase==='draft'){
   for(const card of root.querySelectorAll('.draft .handcard')){
-   CardDrag.bind(card,[bin,find('.draft .flex')],'标记弃置',()=>card.click())
+   CardDrag.bind(card,[bin,find('.draft .flex')],'标记换出',()=>card.click())
   }
   return
  }
@@ -369,11 +375,16 @@ function render(){
  const last=trace?'<b class="skill-signal">'+view.players[log.actor].title+' · 战技</b><span class="route-summary">'+escapeText(trace)+'</span>':log?(log.step?view.players[log.actor].title+' · ':'')+log.text:''
  const hint=myTurn&&s.step===1?'　·　拖动手牌到我的编队即可入场':''
  const turn=active(s)
- const subtitle=inDraft?(myTurn?'选出两张要弃置的牌':'电脑正在选择起手牌'):(s.extra?'额外回合':'第 '+(turn.round+1)+' / '+s.limit+' 回合')
+ const subtitle=inDraft?(myTurn?'选择要换出的牌':'电脑正在调度'):(s.extra?'额外回合':'第 '+(turn.round+1)+' / '+s.limit+' 回合')
  const banner='<div class="flex banner"><h2>'+title+' <small>'+subtitle+'</small></h2>'+(!myTurn&&!question?'<i class="thinking">✦</i>':'')+'</div>'
  const side='<aside id="detail"></aside>'
  const hand=me.hand.map(handcard).join('')
- const draft='<div class="draft glass"><div class="draft-title">'+heading('选择起手牌','INITIAL DRAW')+'<div class="draft-status" aria-live="polite">已选弃置 <b><span id="discardCount">0</span> / 2</b></div></div><p>'+(me.god?button('blessing','✦ '+cn(me.god),'resonance',0)+' '+C[me.god].skills[0]:'选两张弃置，保留其余四张。也可以把牌拖到弃牌堆。')+'</p><div class="hand">'+hand+'</div><div class="flex"><small>再次点选可取消弃置</small>'+button('draft','确认留牌 '+icon('arrow'),'primary','',true)+'</div></div>'
+ const draft=inDraft?`<div class="draft glass">
+  <div class="draft-title">${heading('起手调度','INITIAL DRAW')}<div class="draft-status" aria-live="polite">待换出 <b><span id="discardCount">0</span> / 5</b></div></div>
+  <p>可换任意张，也可全部保留。仅此一次，换后补至 5 张。${me.god?'<br>'+button('blessing','✦ '+cn(me.god),'resonance',0)+' '+C[me.god].skills[0]:''}</p>
+  <div class="hand">${hand}</div>
+  <div class="flex"><button id="toggleAll" data-op="toggleAll">全部选中</button><small>点选或拖到弃牌堆，再点可取消</small>${button('draft','<span>全部保留</span> '+icon('arrow'),'primary')}</div>
+ </div>`:''
  const actions=button('play',icon('sword')+'入场','primary','',!myTurn||!me.hand.includes(selected))+button('draw',icon('cards')+(searchSize(view,me)===5?'寻访 · 五选一':'寻访'),'', '',!myTurn||!s.deck.length||s.players.filter(p=>!p.passes).length<=1)+button('take','接应'+(s.pile.length?' · '+cn(s.pile[0]):''),'','',!myTurn||!s.pile.length)+button('pass','跳过','', '',!myTurn)
  const board='<div class="arena count'+s.n+'">'+banner+view.players.slice(1).map((p,i)=>seat(p,i+1)).join('')+'<div class="latest" aria-live="polite">'+last+hint+'</div>'+seat(me,0)+'<div class="hand">'+(hand||'<p>暂无手牌</p>')+'</div><div class="commands">'+actions+'</div></div>'
  root.innerHTML=topbar()+'<div class="layout '+(inDraft?'initial':'battle')+'">'+(inDraft&&myTurn?draft:board)+side+'</div>'
@@ -478,13 +489,16 @@ document.addEventListener('click',async e=>{
  if(op==='pick'){
   if(s.phase==='draft'&&s.turn===0){
    if(marked.includes(i))marked=marked.filter(x=>x!==i)
-   else if(marked.length===2){note('已选两张，点选已标记的牌可取消');return}
    else marked.push(i)
   }else if(selected===i||s.turn!==0)return preview(i)
   recentPlay=null;selected=i;syncSelection();save();return
  }
- if(op==='draft'){
-  for(const x of marked)s=Duel.run(s,['draft',x]).state
+ if(op==='toggleAll'&&s.phase==='draft'){
+  marked=marked.length===5?[]:s.players[0].hand.slice()
+  syncSelection();save();return
+ }
+ if(op==='draft'&&s.phase==='draft'){
+  s=Duel.run(s,['draft',marked]).state
   marked=[];return update()
  }
  if(op==='play')return play(['play',selected])

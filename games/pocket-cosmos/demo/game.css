@@ -75,7 +75,7 @@ aside{padding:clamp(12px,1vw,22px);align-self:center}
  .initial aside,.initial .draft{height:var(--stage)}
  .initial .draft{display:flex;flex-direction:column;justify-content:space-between}
  .initial .hand{flex:1;min-height:0}
- .initial .hand .handcard{width:min(calc((100% - 5 * var(--card-gap)) / 6),calc((var(--stage) - clamp(200px,12vw,300px)) * .59));flex:none}
+ .initial .hand .handcard{width:min(calc((100% - 4 * var(--card-gap)) / 5),calc((var(--stage) - clamp(200px,12vw,300px)) * .59));flex:none}
  .layout aside{max-height:var(--panel);overflow:auto;scrollbar-width:thin;scrollbar-color:#607293 transparent}
  .layout .bigcard button{width:100%;max-width:min(100%,max(122px,calc((var(--panel) - 226px)*.59)));margin:auto}
  .initial .bigcard button{max-width:min(100%,max(116px,calc((var(--stage) - clamp(210px,11vw,295px))*.59)))}
@@ -108,8 +108,8 @@ aside{padding:clamp(12px,1vw,22px);align-self:center}
 .handcard.active,.handcard:hover:not(.marked){border-color:var(--gold);transform:translateY(-9px);box-shadow:0 0 0 2px var(--gold),0 0 26px #edc1764a}
 .handcard.marked{box-shadow:0 0 0 2px #ff9b99;transform:translateY(6px)}
 .handcard.marked img{opacity:.52}
-.handcard.marked:after{content:'弃置';position:absolute;left:0;right:0;background:#7c283bea;top:39%;padding:6px;font-size:clamp(14px,1vw,24px);letter-spacing:.18em}
-.draft .hand{padding:clamp(14px,2.4vh,36px) 0}.draft .handcard{width:17%}
+ .handcard.marked:after{content:'换出';position:absolute;left:0;right:0;background:#7c283bea;top:39%;padding:6px;font-size:clamp(14px,1vw,24px);letter-spacing:.18em}
+.draft .hand{padding:clamp(14px,2.4vh,36px) 0}.draft .handcard{width:19%}
 .arena{display:flex;flex-direction:column;gap:clamp(6px,1.1vh,15px)}
 .banner small{font:15px "Microsoft YaHei UI";margin-left:14px;letter-spacing:0}
 .thinking{animation:breathe .9s infinite;color:var(--gold);font-size:25px}
@@ -202,7 +202,7 @@ summary{cursor:pointer;padding:12px 0;color:var(--gold);font-size:18px;border-to
  .seatTitle strong,.count4 .seatTitle strong{font-size:20px;margin:0 7px 0 auto}.seatTitle h3{font-size:14px}.seatTitle small{font-size:10px}
  .slot,.piece,.count3 .piece,.count3 .slot,.count4 .piece,.count4 .slot,.result .piece,.result .slot{height:15vw}
  .piece b{font-size:13px;padding:1px 3px}.piece span{font-size:9px}.piece img{object-position:50% 10%}.team{gap:2px}
- .draft .hand{display:grid;grid-template-columns:repeat(3,1fr);padding:15px 0}.draft .handcard{width:100%}
+ .draft .hand{display:grid;grid-template-columns:repeat(6,1fr);padding:15px 0}.draft .handcard{width:100%;grid-column:span 2}.draft .handcard:nth-child(4){grid-column:2/span 2}.draft .flex small{display:none}
  .commands{gap:5px}.commands button{font-size:12px;padding:9px 6px;gap:3px}.commands svg{display:none}
  .hand{gap:5px}.handcard,.count3 .handcard,.count4 .handcard{width:22vw}
  .arena .hand:has(:nth-child(6)){display:grid;grid-template-columns:repeat(5,1fr)}.arena .hand:has(:nth-child(6)) .handcard{width:100%}

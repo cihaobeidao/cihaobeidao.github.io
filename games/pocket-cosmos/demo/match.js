@@ -31,9 +31,25 @@ const Duel=(()=>{
   return points+(p.style===1?.38:0)*(points-q.team.reduce((a,x)=>a+base(x),0))+h.reduce((a,i)=>a+benefit(p,i)*.55,0)
  }
  const remove=(s,p,i)=>worth(s,p,without(p.team,i),without(p.hand,i))+(i===49?3:0)
+ function mulligan(s,p){
+  // 同起手对照的常规策略。只评估已有手牌，整批锁定后才补牌。
+  let hand=p.hand
+  const swaps=[]
+  while(hand.length){
+   const now=worth(s,p,[],hand)
+   let lowest=8.5,drop
+   for(const id of hand){
+    const marginal=now-worth(s,p,[],without(hand,id))
+    if(marginal<lowest){lowest=marginal;drop=id}
+   }
+   if(!drop)break
+   swaps.push(drop);hand=without(hand,drop)
+  }
+  return swaps
+ }
  function decide(s){
   const p=active(s),{hand:h,team:t}=p
-  if(s.phase==='draft')return ['draft',best(h,i=>remove(s,p,i))]
+  if(s.phase==='draft')return ['draft',mulligan(s,p)]
   const q={...p,team:t.concat(h).slice(0,capacity(s,p))}
   if(together(s,q))return ['pass']
   const choices=[['pass',0,1]],other=s.players.filter(x=>!x.passes&&x!==p)
@@ -388,7 +404,11 @@ const Duel=(()=>{
    const [type,id]=cmd
    if(type==='draft'){
     action(s,type,id)
-    if(s.phase!=='draft'){s.turn=s.first;s.history.push({actor:s.first,text:ps[s.first].title+'先手',step:0})}
+    if(s.phase!=='draft'){
+     s.turn=s.first
+     const counts=[...start.mulligans,id].map((ids,j)=>ps[j].title+'换 '+ids.length+' 张')
+     s.history.push({actor:s.first,text:counts.join('，')+' · '+ps[s.first].title+'先手',step:0})
+    }
     return {state:s}
    }
    const startTeam=ps.map(q=>q.team.slice())
