@@ -287,4 +287,29 @@ summary{cursor:pointer;padding:12px 0;color:var(--gold);font-size:18px;border-to
  .target-pulse{border-width:2px}
  .latest{font-size:13px}
 }
+.final-play{width:100%;max-width:1780px;min-height:0;padding:0}
+[data-scene=result] #game:has(.final-play){padding:3vh 2.2%}
+.review-card{font-size:.92em;padding:2px 8px;margin:2px 9px 2px 0;color:var(--ivory);gap:5px}
+.review-card svg{width:1em}
+.opponent-play{border-color:#e9bf7d99;background:linear-gradient(158deg,#30334b,#101d35 50%,#0c1527)}
+.opponent-skill{min-width:0;flex:1;font-size:clamp(15px,1vw,22px)}
+.opponent-skill h3{display:flex;align-items:center;flex-wrap:wrap;gap:.25em .6em;line-height:1.35;color:var(--ivory)}
+.opponent-skill h3 span{font-size:.76em;font-weight:400;color:var(--gold)}
+.opponent-skill p{margin-top:.48em;color:#f0f4ff}
+.opponent-skill p b{font-size:.9em;color:#261e18;background:var(--gold);border-radius:3px;padding:.09em .35em;margin-right:.45em;white-space:nowrap}
+@media(min-width:951px){
+ .battle .opponent-play{display:flex;flex-direction:column;gap:clamp(10px,1.45vh,20px)}
+ .opponent-play .opponent-skill{flex:none;border-top:1px solid #f3d19c5c;padding-top:.65em}
+ .opponent-play .bigcard{display:flex;justify-content:center;flex:1;min-height:104px}
+ .opponent-play .bigcard button{width:auto;height:100%;max-width:100%;aspect-ratio:897/1497;border:0;background:none}
+ .opponent-play .bigcard img{height:100%;object-fit:contain}
+ .battle:has(+.reacting) .opponent-play{position:relative;z-index:4}
+ .veil.reacting{padding-right:calc(max(0px,50vw - 1550px) + 5vw + clamp(236px,min(22vw,39vh),560px));grid-template-columns:minmax(0,1fr)}
+ .reacting .choice{max-width:100%}
+}
+@media(max-width:950px){
+ .layout .opponent-play .bigcard{width:clamp(68px,20vw,102px)}
+ .opponent-play .bigcard button{width:100%}
+ .opponent-skill{font-size:14px;line-height:1.45}
+}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}

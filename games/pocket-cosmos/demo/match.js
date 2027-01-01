@@ -409,7 +409,7 @@ const Duel=(()=>{
    action(s,'finish')
    const arrived=p.team.filter(i=>!startTeam[k].includes(i)&&i!==id)
    if(arrived.length)say('新队员 '+arrived.map(name).join('、'))
-   s.history.push({actor:k,step:start.step,text:messages.join(' · '),...(routes.length?{routes}:{})})
+   s.history.push({actor:k,step:start.step,text:messages.join(' · '),...(type==='play'?{played:id}:{}),...(routes.length?{routes}:{})})
    return {state:s}
   }catch(e){
    if(e.question)return {question:e.question,state:s}

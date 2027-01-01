@@ -26,7 +26,12 @@ const SkillFx=(()=>{
   const bend=Math.min(90,Math.hypot(dx,dy)*.18)
   const cx=(x+u)/2+(same?0:(dx>=0?-1:1)*bend)
   const cy=(y+v)/2-(same?Math.min(a.h*.95,Math.abs(dx)*.48+18):0)
-  return {d:'M '+x+' '+y+' Q '+cx+' '+cy+' '+u+' '+v,x,y,u,v}
+  // The quadratic curve lies inside the bounds of its three control points.
+  // Keep each animated SVG local to that region, especially for multi-target skills.
+  const left=Math.floor(Math.min(x,cx,u))-6,top=Math.floor(Math.min(y,cy,v))-6
+  const width=Math.ceil(Math.max(x,cx,u))-left+6,height=Math.ceil(Math.max(y,cy,v))-top+6
+  const d='M '+(x-left)+' '+(y-top)+' Q '+(cx-left)+' '+(cy-top)+' '+(u-left)+' '+(v-top)
+  return {d,left,top,width,height,x:x-left,y:y-top,u:u-left,v:v-top}
  }
  function draw(board,before,routes,cards,effects,quick){
   const hits=new Map(),launches=new Map()
@@ -68,7 +73,7 @@ const SkillFx=(()=>{
   for(const [index,{from,to}] of routes.entries()){
    const a=locate(from),b=locate(to)
    if(!a||!b||from===to)continue
-   const {d,x,y,u,v}=path(a,b)
+   const {d,left,top,width,height,x,y,u,v}=path(a,b)
    const kind=effects.get(to)?.[0]||'other'
    const start=Math.max((110+Math.min(index,4)*95)*scale,hits.get(from)||0)
    const fly=440*scale,hit=start+fly
@@ -79,6 +84,7 @@ const SkillFx=(()=>{
    beam.className='skill-route '+kind
    beam.dataset.from=from;beam.dataset.to=to
    beam.style.cssText='--ray:'+tones[kind]+';--start:'+start+'ms;--fly:'+fly+'ms;--hit:'+hit+'ms;--fade:'+400*scale+'ms'
+   Object.assign(beam.style,{left:left+'px',top:top+'px',width:width+'px',height:height+'px'})
    // Distinct dark edge, coloured trail and bright core stay legible over light artwork.
    beam.innerHTML='<svg class="route-path"><path class="ray-edge" pathLength="1" d="'+d+'"/><path class="ray-colour" pathLength="1" d="'+d+'"/><path class="ray-core" pathLength="1" d="'+d+'"/></svg>'+
     '<i class="ray-origin" style="left:'+x+'px;top:'+y+'px"></i>'+

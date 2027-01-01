@@ -17,7 +17,7 @@ const icon=id=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+glyphs[id
 const button=(op,label,css='',v='',disable=false)=>'<button data-op="'+op+'" data-v="'+v+'" class="'+css+'" '+(disable?'disabled':'')+'>'+label+'</button>'
 const circle=(op,title,key=op)=>'<button class="circle" data-op="'+op+'" aria-label="'+title+'" title="'+title+'">'+icon(key)+'</button>'
 const escapeText=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
-const C=CARDS,cn=id=>C[id].name,art=(id,lazy=false)=>'<img '+(lazy?'loading="lazy" ':'')+'src="'+C[id].image+'" alt="'+cn(id)+'">'
+const C=CARDS,cn=id=>C[id].name,art=(id,lazy=false)=>'<img decoding="async" '+(lazy?'loading="lazy" ':'')+'src="'+C[id].image+'" alt="'+cn(id)+'">'
 const saveKey='elio-duel-14',prefs='elio-controls',styles=['各展所长','凑组合','扩编','干扰']
 function loadLocal(key){try{return JSON.parse(localStorage.getItem(key))}catch{return null}}
 let saved=loadLocal(saveKey),settings=loadLocal(prefs)||{sound:true,speed:1},ctx
@@ -178,13 +178,25 @@ function details(i){
 function handcard(i){
  return button('pick',art(i),'handcard',i)
 }
-let detailFrame=0
+// A public play can be inspected even if the card left the board during resolution.
+// Keep it separate from the hand selection used by the play button.
+let recentPlay=null,detailFrame=0
+function opponentDetails({actor,played}){
+ const card=C[played],skills=card.skills.filter(t=>t.startsWith('战技'))
+ const caption='<h3><span>'+view.players[actor].title+(question?' 正在打出':' 刚打出')+'</span>'+card.name+'</h3>'
+ const text=skills.length?skills:card.skills
+ return '<div class="bigcard">'+button('zoom',art(played),'mini',played)+'</div><div class="opponent-skill">'+caption+
+  (skills.length?'':'<small>无战技</small>')+text.map(t=>'<p>'+escapeText(t).replace(/^([^：]+)：/,'<b>$1</b>')+'</p>').join('')+'</div>'
+}
 function showDetail(id){
  cancelAnimationFrame(detailFrame)
  const pane=byId('detail')
  if(!pane||+pane.dataset.card===id)return
- pane.innerHTML=details(id)
+ const opponent=!!recentPlay&&recentPlay.played===id
+ pane.classList.toggle('opponent-play',opponent)
+ pane.innerHTML=opponent?opponentDetails(recentPlay):details(id)
  pane.dataset.card=id||''
+ pane.scrollTop=0
 }
 function queueDetail(id){
  cancelAnimationFrame(detailFrame)
@@ -202,7 +214,7 @@ function syncSelection(){
   byId('discardCount').textContent=marked.length
   confirm.disabled=marked.length!==2
  }
- showDetail(selected)
+ showDetail(recentPlay?.played||selected)
 }
 function seat(q,k,winner=false){
  const sc=score(view,q),cap=capacity(view,q),own=k===0
@@ -249,7 +261,8 @@ function bindTableDrag(){
 function showEffects(before,after,cmd){
  const source=cmd[0]==='play'?cmd[1]:0
  const routes=source?after.history.at(-1)?.routes||[]:[]
- if(routes.length)animationUntil=performance.now()+(settings.speed===3?480:1500)
+ if(source&&before.turn!==0)animationUntil=performance.now()+(settings.speed===3?750:2400)
+ else if(routes.length)animationUntil=performance.now()+(settings.speed===3?480:1500)
  const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
  const board=root.querySelector('.arena,.result')
  const cards=new Map([...board.querySelectorAll('.piece')].map(el=>[+el.dataset.v,el]))
@@ -334,6 +347,9 @@ function render(){
  const me=view.players[0],myTurn=s.turn===0&&!job,inDraft=s.phase==='draft'
  const title=inDraft?'起手选牌':(myTurn?'你的回合':active(s).title+'的回合')
  const log=view.history.at(-1)
+ const action=job?{actor:s.turn,played:job.cmd[0]==='play'?job.cmd[1]:null}:log
+ recentPlay=action?.actor>0&&action.played?action:null
+ inspectedCard=null
  const trace=SkillFx.describe(log?.routes,cn)
  const last=trace?'<b class="skill-signal">'+view.players[log.actor].title+' · 战技</b><span class="route-summary">'+escapeText(trace)+'</span>':log?(log.step?view.players[log.actor].title+' · ':'')+log.text:''
  const hint=myTurn&&s.step===1?'　·　拖动手牌到我的编队即可入场':''
@@ -360,10 +376,10 @@ function promptChoice(){
  }).join('')
  const action={hand:'加入手牌',pile:'弃置',team:'加入编队',bottom:'放回牌堆底'}[question.destination]||'确认选择'
  const pad=labels?'':'<div class="drop-pad" data-action="'+action+'">点击卡牌或拖到这里'+action+'</div>'
- const attacker=s.turn!==0&&job?.cmd?.[0]==='play'?job.cmd[1]:0
+ const attacker=recentPlay?.played
  const source=context||attacker
  const description=(attacker?active(s).title+' · '+cn(attacker)+'　':'')+(C[source]?.skills.find(x=>x.startsWith('战技'))||'')
- root.insertAdjacentHTML('beforeend','<div class="veil"><section class="choice glass"><h2>'+title+'</h2><p>'+(description||'选择一项继续本次行动')+'</p><div class="choices '+(labels?'plain':'')+'">'+cards+'</div>'+pad+'<div class="row">'+(optional?button('skip','不发动 / 停止选择','primary'):'')+button('home','保存并返回','link')+'</div></section></div>')
+ root.insertAdjacentHTML('beforeend','<div class="veil'+(attacker?' reacting':'')+'"><section class="choice glass"><h2>'+title+'</h2><p>'+(description||'选择一项继续本次行动')+'</p><div class="choices '+(labels?'plain':'')+'">'+cards+'</div>'+pad+'<div class="row">'+(optional?button('skip','不发动 / 停止选择','primary'):'')+button('home','保存并返回','link')+'</div></section></div>')
 }
 function results(){
  switchTo('result')
@@ -371,7 +387,9 @@ function results(){
  const title=ids.includes(0)?ids.length>1?'并列获胜':'胜利':'惜败'
  const why=ids.map(i=>s.players[i].title).join('、')+(special?'集齐同行阵容，直接获胜':'以 '+totals[ids[0]]+' 点战力'+(ids.length>1?'并列获胜':'获胜'))
  const ranks=s.players.map((q,i)=>i).sort((a,b)=>Number(ids.includes(b))-Number(ids.includes(a))||totals[b]-totals[a])
- root.innerHTML='<section class="result glass">'+Piles.bar(view)+heading(title,special?'同行达成　✦　SPECIAL VICTORY':'终局战力　✦　FINAL SCORE')+'<p class="why">'+why+'</p>'+ranks.map(i=>seat(s.players[i],i,ids.includes(i))).join('')+'<div class="row">'+button('home','返回主界面')+button('log','对局记录')+button('again','再来一局','primary')+'</div></section>'
+ const scores='<section class="result glass">'+Piles.bar(view)+heading(title,special?'同行达成　✦　SPECIAL VICTORY':'终局战力　✦　FINAL SCORE')+'<p class="why">'+why+'</p>'+ranks.map(i=>seat(s.players[i],i,ids.includes(i))).join('')+'<div class="row">'+button('home','返回主界面')+button('log','对局记录')+button('again','再来一局','primary')+'</div></section>'
+ const last=s.history.at(-1)
+ root.innerHTML=last?.actor>0&&last.played?'<div class="layout battle final-play">'+scores+'<aside class="opponent-play">'+opponentDetails(last)+'</aside></div>':scores
 }
 
 function closePanel(){popup.close();schedule()}
@@ -381,16 +399,29 @@ document.addEventListener('input',e=>{
  if(e.target.id==='filter'){filter=e.target.value.trim();listCards()}
  if(e.target.id==='category'){tab=e.target.value;listCards()}
 })
+// Replacing the board fires pointerover even when the cursor has not moved.
+// During an opponent preview, wait for actual movement or keyboard focus.
+let inspectedCard=null
 function hover(e){
+ if(e.type==='pointerover'&&recentPlay)return
+ if(e.type==='pointermove'&&(!recentPlay||e.pointerType==='touch'||(!e.movementX&&!e.movementY)))return
+ if(question||document.body.classList.contains('card-dragging'))return
  const b=e.target.closest('[data-op="pick"],.piece')
- if(b&&!b.contains(e.relatedTarget)&&!question&&!document.body.classList.contains('card-dragging'))queueDetail(+b.dataset.v)
+ if(!b||inspectedCard===b)return
+ inspectedCard=b
+ queueDetail(+b.dataset.v)
 }
 root.addEventListener('pointerover',hover)
+root.addEventListener('pointermove',hover,{passive:true})
 root.addEventListener('focusin',hover)
-root.addEventListener('pointerout',e=>{
+function leaveCard(e){
  const b=e.target.closest('[data-op="pick"],.piece')
- if(b&&!b.contains(e.relatedTarget)&&!question)queueDetail(selected)
-})
+ if(!b||b!==inspectedCard||b.contains(e.relatedTarget)||question)return
+ inspectedCard=null
+ queueDetail(recentPlay?.played||selected)
+}
+root.addEventListener('pointerout',leaveCard)
+root.addEventListener('focusout',leaveCard)
 document.addEventListener('click',async e=>{
  const el=e.target.closest('button[data-op]')
  if(!el||el.disabled)return
@@ -415,7 +446,10 @@ document.addEventListener('click',async e=>{
  if(op==='speed'){settings.speed=settings.speed===1?3:1;storeLocal(prefs,settings);el.innerHTML=icon('speed')+settings.speed+'×';return schedule()}
  if(op==='packs')return show('主牌堆剩余 '+view.deck.length+' 张','<p>本局全部主牌名单，含已发出和弃置的牌。下方顺序与抽牌顺序无关。</p><p>'+(view.packs?packNames(view.packs):'全部主牌')+'　·　种子 '+view.seed+'</p>'+gallery(view.packs?poolFor(view.packs):main),'wide')
  if(op==='pile')return show(Piles.title(view),Piles.panel(view),'pile-dialog')
- if(op==='log')return show('对局记录',s.history.slice().reverse().map(r=>'<p><b>'+ (r.step?r.step+'　'+s.players[r.actor].title+'　':'')+'</b>'+(r.routes?escapeText(SkillFx.describe(r.routes,cn))+'<br>':'')+r.text+'</p>').join('')||'<p>正在选择起手牌</p>')
+ if(op==='log')return show('对局记录',s.history.slice().reverse().map(r=>{
+  const replay=r.played?button('inspect',icon('eye')+cn(r.played),'review-card',r.played):''
+  return '<p><b>'+(r.step?r.step+'　'+s.players[r.actor].title+'　':'')+'</b>'+replay+(r.routes?escapeText(SkillFx.describe(r.routes,cn))+'<br>':'')+r.text+'</p>'
+ }).join('')||'<p>正在选择起手牌</p>')
  if(op==='answer'||op==='skip'){job.answers.push(op==='skip'?null:question.items[i]);return update()}
  if(op==='pick'){
   if(s.phase==='draft'&&s.turn===0){
@@ -423,7 +457,7 @@ document.addEventListener('click',async e=>{
    else if(marked.length===2){note('已选两张，点选已标记的牌可取消');return}
    else marked.push(i)
   }else if(selected===i||s.turn!==0)return preview(i)
-  selected=i;syncSelection();save();return
+  recentPlay=null;selected=i;syncSelection();save();return
  }
  if(op==='draft'){
   for(const x of marked)s=Duel.run(s,['draft',x]).state
