@@ -54,13 +54,13 @@ function together(s,p){
  return trailblazers.some(id=>live(s,p,id)&&t.some(x=>x!==id&&tag(x,CARDS[id].tags[1],s)&&crew(x)))
 }
 function canRecruitFor(id,x){
- return [30,31,50].includes(id)&&CARDS[x].kind==='角色'&&!trailblazers.includes(x)&&CARDS[x].power<=7&&
+ return trailblazers.includes(id)&&CARDS[x].kind==='角色'&&!trailblazers.includes(x)&&CARDS[x].power<=7&&
   (CARDS[x].tags.includes('无名客')||CARDS[x].tags.includes(CARDS[id].tags[1]))
 }
 const recruitPenalty=3
 function resolveRecruit(s,by,x){
  const p=active(s)
- if(s.phase!=='resolve'||!p.team.includes(by)||![30,31,50].includes(by))throw Error('无法发动该检索')
+ if(s.phase!=='resolve'||!p.team.includes(by)||!trailblazers.includes(by))throw Error('无法发动该检索')
  const candidates=[...s.deck,...s.pile].filter(i=>canRecruitFor(by,i))
  if(candidates.length?!candidates.includes(x):!!x)throw Error('该牌不符合检索条件')
  if(x){

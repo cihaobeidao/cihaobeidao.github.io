@@ -18,7 +18,7 @@ const Duel=(()=>{
  function benefit(p,i){
   if(!skill(i))return 0
   let v=growth.includes(i)?6:attack.includes(i)?4:3
-  if([30,31,50,25,29,13,49].includes(i))v+=3
+  if(trailblazers.includes(i)||[25,29,13,49].includes(i))v+=3
   if(p.style===2&&growth.includes(i)||p.style===3&&attack.includes(i))v+=3
   if(p.style===1&&trailblazers.includes(i))v+=3
   return v
@@ -71,7 +71,7 @@ const Duel=(()=>{
    if(!t.length&&[13,39,42,49,55,78,83,98,99,100,107,115,117].includes(i))v=0
    if(!other.some(o=>o.team.length)&&attack.includes(i))v=0
    if([27,42,49].includes(i))v=Math.min(8,t.length*1.9)
-   if(i===85&&!s.pile.length||i===86&&!t.includes(11)||i===110&&!t.includes(24)&&teamElements(s,[...t,i]).size<3)v=0
+   if(i===86&&!t.includes(11)||i===110&&!t.includes(24)&&teamElements(s,[...t,i]).size<3)v=0
    if(i===83&&t.some(x=>[32,49,113,87].includes(x)))v+=3
    if(i===39&&t.some(x=>[35,89,109].includes(x)))v+=3
    if(i===78&&t.some(x=>[29,55].includes(x)))v+=3
@@ -272,17 +272,16 @@ const Duel=(()=>{
      change(id,bonus(l));break
     }
     case 28:take(pick('拿回弃牌',s.pile.slice(0,3),i=>value(i)+benefit(q,i),false,'hand'),'h'+j);break
-    case 30:case 31:case 50:
+    case 30:case 31:case 50:case 85:case 106:
      x=search([...s.deck,...s.pile].filter(i=>canRecruitFor(src,i)))
      if(x)aim(x,'检索')
      if(id===src&&j===k&&s.phase==='resolve')resolveRecruit(s,id,x)
      else{if(x){move(s,x,'t'+j);change(x,-3)}shuffle(s,s.deck)}
      say(x?'检索'+name(x)+'入队，战力 −3':'检索落空');break
     case 32:take(search(s.deck.filter(i=>has(i,'仙舟「罗浮」')&&base(i)<base(id))));shuffle(s,s.deck);break
-    case 33:case 103:case 106:
+    case 33:case 103:
      a=s.deck.slice(0,src===103?2:3);x=pick('选择加入手牌的角色',a,i=>value(i)+benefit(q,i),false,'hand')
      take(x,'h'+j);if(src===33)shuffle(s,s.deck)
-     if(src===106){a=without(a,x);while(a.length){y=a.length===1?a[0]:pick('先放到牌堆底',a,base,false,'bottom');putBottom(y);a=without(a,y)}}
      break
     case 35:if(pick('自身 −3，摸一张牌',[id],()=>wounded(s,id)?-1:1,true)){change(id,-3);drawOne()}break
     case 36:copy(target(fresh(enemy),i=>benefit(q,i)));break
@@ -372,7 +371,7 @@ const Duel=(()=>{
      break
     }
     case 84:x=target(enemy,i=>power(i)<=7?12:power(i));if(x){change(x,-3);if(power(x)<=4||mates.some(i=>i===13||i===14))drawOne()}break
-    case 85:take(pick('从弃牌堆拿回手牌',s.pile.filter(i=>!trailblazers.includes(i)&&(has(i,'无名客')||is(i,'记忆'))),value,false,'hand'),'h'+j);break
+
     case 89:x=pick('弃一张手牌强化',h,i=>8-base(i),true,'pile');if(x){discard(j,x);change(id,4)}break
     case 90:x=pick('从己方编队弃置一名队友',mates.filter(i=>!hard(i)),i=>s.pile.length?10-power(i):0,true,'pile')
      if(x){aim(x,'离场');discard(j,x);take(pick('从弃牌堆选择另一名基础战力不超过8的角色入队',s.pile.filter(i=>i!==x&&base(i)<=8),value));change(id,4)}break

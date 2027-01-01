@@ -75,7 +75,7 @@ function render(){
  '<div class="row"><small>同机测试　/　种子 '+s.seed+'　/　行动 '+s.step+'</small><small>'+esc(s.log.at(-1))+'</small></div>'
  bindDeskDrag()
  const c=card(chosen)
- $('info').innerHTML=c?'<img class="hero" data-act="zoom" data-value="'+chosen+'" src="'+c.image+'" alt="'+c.name+'"><div class="row"><h2>'+c.name+'</h2><span class="badge">#'+String(chosen).padStart(3,'0')+'　'+(c.power??'星神')+'</span></div><small>'+tagline(chosen)+'</small>'+details(chosen)+'<hr><small>战技　'+(auto.includes(chosen)?'入场自动处理':[30,31,50].includes(chosen)?'入场后从菜单选取目标':chosen===81?'自动摸牌，手动净化':c.skills.some(x=>x.startsWith('战技'))?'请用调试台结算':'无')+'　·　点击大图放大</small><div class="flex" style="margin-top:10px">'+btn('tools','调试这张牌',c.kind!=='星神')+btn('catalog','浏览牌库')+'</div>':'选择卡牌查看详情。'
+ $('info').innerHTML=c?'<img class="hero" data-act="zoom" data-value="'+chosen+'" src="'+c.image+'" alt="'+c.name+'"><div class="row"><h2>'+c.name+'</h2><span class="badge">#'+String(chosen).padStart(3,'0')+'　'+(c.power??'星神')+'</span></div><small>'+tagline(chosen)+'</small>'+details(chosen)+'<hr><small>战技　'+(auto.includes(chosen)?'入场自动处理':trailblazers.includes(chosen)?'入场后从菜单选取目标':chosen===81?'自动摸牌，手动净化':c.skills.some(x=>x.startsWith('战技'))?'请用调试台结算':'无')+'　·　点击大图放大</small><div class="flex" style="margin-top:10px">'+btn('tools','调试这张牌',c.kind!=='星神')+btn('catalog','浏览牌库')+'</div>':'选择卡牌查看详情。'
 }
 function openPanel(title,body){
  modal.innerHTML='<div class="row"><h2>'+title+'</h2>'+btn('close','关闭 ×')+'</div>'+body
@@ -231,7 +231,7 @@ function deskAction(a,id=chosen){
    action(s,a,s.marked||[])
    delete s.marked
   }else action(s,a,chosen)
-  if(s.phase==='resolve'&&[30,31,50].includes(played))s.searchBy=played
+  if(s.phase==='resolve'&&trailblazers.includes(played))s.searchBy=played
   if(a==='finish')delete s.searchBy
  })
 }

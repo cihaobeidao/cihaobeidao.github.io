@@ -119,7 +119,7 @@ function rules(){
  show('游戏规则 · 1.4','<article><strong>收集队员，在终局取得最高战力，或集齐同行阵容直接获胜。</strong><p>起手 5 张，可一次换掉任意数量的牌，也可以全部保留。所有人补足 5 张后，将换出的牌混洗组成公共弃牌堆。每回合选择入场、寻访、接应、认领星神或跳过。只有从手牌打出才发动战技。跳过会让手牌补满空位，并结束你在本局的行动。</p><p>拖手牌到自己的编队可入场。拖主牌堆到手牌可寻访，拖弃牌堆顶到自己的编队可接应。拖出高亮区松开或按 Esc 取消。</p><p>角色修订版新增独立的衣匠。「连携」提示两名搭档在场，实际收益仍按卡面时机结算。</p><p>启用星神时，开局公开本局全部星神。每人可花一次行动认领一位，不能更换。寻访通常四选一，共鸣达到 +4 时五选一。只剩你行动时固定二选一，不足时全看，仍需弃一张。轮抽仅供实体桌或 TTS 手动结算。</p>'+blocks.splice(5,1).join('')+blocks.join('')+'</article>')
 }
 function save(){
- saved={s,job,marked,selected,config}
+ saved={s,job,marked,selected,config,unifiedRecruit:true}
  storeLocal(saveKey,saved)
 }
 function start(){
@@ -136,6 +136,10 @@ function resume(){
   note('开局规则已更新，已按原种子重新发放 5 张起手牌')
  }
  const legacy=!s.addedElements
+ if(job&&!saved.unifiedRecruit&&job.cmd[0]==='play'&&[85,106].includes(job.cmd[1])){
+  job.answers=[]
+  note('开拓者战技已更新，请重新选择检索目标')
+ }
  s.addedElements??={}
  s.players.forEach((p,i)=>p.seat=i)
  if((upgradeSupply(s)||legacy)&&job){
@@ -485,7 +489,7 @@ function promptChoice(){
  const cards=items.map((x,i)=>{
   if(labels)return button('answer',escapeText(labels[i]),'pickText',i)
   const q=view.players.find(t=>t.team.includes(x))
-  const zone=q?q.title+' · '+score(view,q).values[x]+' 战力':view.pile.includes(x)?'弃牌堆':view.players[0].hand.includes(x)?'手牌':''
+  const zone=q?q.title+' · '+score(view,q).values[x]+' 战力':view.pile.includes(x)?'弃牌堆':view.players[0].hand.includes(x)?'手牌':trailblazers.includes(context)&&view.deck.includes(x)?'主牌堆':''
   return '<div class="candidate">'+button('answer',art(x)+'<span>'+zone+'</span>'+markDetails(view,x),'mini',i)+button('inspect',icon('eye'),'peek',x)+'</div>'
  }).join('')
  const action={hand:'加入手牌',pile:'弃置',team:'加入编队',bottom:'放回牌堆底'}[question.destination]||'确认选择'
