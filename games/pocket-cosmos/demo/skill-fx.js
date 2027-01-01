@@ -84,7 +84,7 @@ const SkillFx=(()=>{
  }
  function handMoves(board,before,after,cmd,origins,quick,delay){
   const stock=board.querySelector('.table-stack[data-op=draw],.stock-count')
-  const pile=board.querySelector('.table-stack[data-op=take],.bin-count')
+  const pile=board.querySelector('.table-stack[data-op=pile],.bin-count')
   const hand=(k,id)=>k===0?board.querySelector('.handcard[data-v="'+id+'"]'):
    board.querySelector('[data-seat="'+k+'"] .seatTitle>small:last-child')
   let end=0,step=0
@@ -152,7 +152,9 @@ const SkillFx=(()=>{
    groups.push({row,original,gone})
   }
   return (hits,end,arrive)=>{
-   if(!groups.length)return 0
+   const lower=underCard(before)
+   const released=lower&&after.pile.includes(lower)?transfer(board,cards.get(37),board.querySelector('.discard-stack .table-stack'),lower,'discard',hits.get(37)||0,quick?160:440):0
+   if(!groups.length)return released
    const scale=quick ? .33 : 1,fade=450*scale,slide=245*scale
    const impact=Math.max(0,...hits.values())
    const start=impact+340*scale
@@ -161,7 +163,7 @@ const SkillFx=(()=>{
     const el=cards.get(id),hand=exitLabel(after,id)==='回手'
     const owner=hand?after.players.findIndex(p=>p.hand.includes(id)):-1
     const dest=hand?board.querySelector(owner===0?'.handcard[data-v="'+id+'"]':'[data-seat="'+owner+'"] .seatTitle>small:last-child'):
-     after.pile.includes(id)?board.querySelector('.table-stack[data-op=take]'):null
+     after.pile.includes(id)?board.querySelector('.table-stack[data-op=pile]'):null
     if(dest){
      transfer(board,el,dest,id,hand?'return':'discard',start,fade)
      el.animate([{opacity:1},{opacity:0}],{delay:start,duration:50*scale,fill:'forwards'})

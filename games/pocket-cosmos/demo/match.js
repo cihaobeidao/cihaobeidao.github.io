@@ -117,7 +117,10 @@ const Duel=(()=>{
  }
  function run(start,cmd,answers=[],human=0){
   const s=structuredClone(start),ps=s.players,k=s.turn,p=active(s),messages=[]
+  s.negative??={}
+  for(const q of ps)for(const i of q.team)if(wounded(s,i))s.negative[i]=penalty(s,i)
   let cursor=0,locked=false
+  const canUndo=k===human&&(cmd[0]==='play'||cmd[0]==='take')
   // A human can retract an uncommitted play only while every choice is public.
   // Recompute the boundary on replay so restoring a pending job cannot bypass it.
   const visible=i=>start.players[human].hand.includes(i)||start.pile.includes(i)||
@@ -129,13 +132,13 @@ const Duel=(()=>{
     const x=ps[who].difficulty===0&&(ps[who].round+s.seed)%3===0&&!labels&&!optional?best(items,i=>destination==='pile'?-base(i):base(i)):best(items,rank)
     return optional&&rank(x)<=0?null:x
    }
-   if(k===human&&cmd[0]==='play'&&!locked){
+   if(canUndo&&!locked){
     locked=s.rand!==start.rand||(!labels&&items.some(i=>!visible(i)))||
      p.hand.some(i=>!visible(i))||s.pile.some(i=>!visible(i))||
      ps.some(q=>q.team.some(i=>!visible(i)))
    }
    if(cursor===answers.length){
-    const retract=k===human&&cmd[0]==='play'&&!locked
+    const retract=canUndo&&!locked
     throw {question:{title,items,optional,labels,context,destination,retract}}
    }
    const x=answers[cursor++]
@@ -197,7 +200,8 @@ const Duel=(()=>{
    if(used.has(src)||!skill(src))return
    used.add(src)
    const others=ps.map((_,i)=>i).filter(i=>i!==j&&!ps[i].passes)
-   const mates=t.filter(x=>x!==id),enemy=others.flatMap(i=>ps[i].team).filter(i=>!s.guard[i])
+   const enemies=()=>others.flatMap(i=>ps[i].team).filter(i=>!s.guard[i])
+   const mates=t.filter(x=>x!==id),enemy=enemies()
    const is=(x,r)=>pathsOf(s,x).includes(r),has=(x,r)=>tag(x,r,s)
    function aim(x,note=''){
     if(!x||x===id)return x
@@ -207,8 +211,21 @@ const Duel=(()=>{
     return x
    }
    const select=(label,a,rank=base,opt=false,zone=null)=>ask(j,name(src)+' · '+label,a,rank,opt,null,src,zone)
+   // 饮月不限敌我。只有指定队员的战技走这里，替换、超员和支付手牌代价不触发。
+   function cancelWithUnder(x){
+    if(x!==37)return false
+    const seat=owner(x),attached=underCard(s)
+    if(!attached||seat<0||!live(s,ps[seat],37))return false
+    const title=name(src)+'指定了饮月，是否弃置下方的'+name(attached)+'取消这次指定？'
+    if(!ask(seat,title,[attached],()=>seat===j?0:1,true,null,37,'pile'))return false
+    releaseUnder(s)
+    aim(x,'取消')
+    say('饮月弃置下方的'+name(attached)+'，取消'+name(src)+'的指定')
+    return true
+   }
    const pick=(label,a,rank,opt,zone)=>{
     const x=select(label,a,rank,opt,zone)
+    if(cancelWithUnder(x))return null
     if(x&&owner(x)>=0)aim(x)
     return x
    }
@@ -224,14 +241,15 @@ const Duel=(()=>{
    const multi=(a,n,v,distinct=false,bonus=()=>0)=>{
     let left=a.slice()
     for(let r=0;r<n&&left.length;r++){
-     const x=pick('选择队友 '+(r+1)+' / '+n,left,i=>s.lock[i]==null?base(i):0,true)
+     const x=select('选择队友 '+(r+1)+' / '+n,left,i=>s.lock[i]==null?base(i):0,true)
      if(!x)break
-     change(x,v+bonus(x));left=left.filter(y=>y!==x&&(!distinct||!pathsOf(s,x).some(z=>is(y,z))))
+     left=left.filter(y=>y!==x&&(!distinct||!pathsOf(s,x).some(z=>is(y,z))))
+     if(!cancelWithUnder(x))change(aim(x),v+bonus(x))
     }
    }
    function target(a,rank=power,opt=false,attempt=null){
     let x=select(src===54?'己方 +5（含自身），对手 −5':'选择目标',a,rank,opt)
-    if(!x||owner(x)===j)return aim(x)
+    if(!x||owner(x)===j)return cancelWithUnder(x)?null:aim(x)
     const intended=x
     attempt?.add(x)
     const l=owner(x),r=ps[l]
@@ -240,15 +258,15 @@ const Duel=(()=>{
     if(x!==intended)say(name(x)+'替'+name(intended)+'承受战技')
     aim(x,x===intended?'':'代挡')
     if(s.shield[x]){aim(x,'抵消');delete s.shield[x];say(name(x)+'的护盾抵消了战技');return null}
-    if(x===37&&s.under&&chooseFor('pile',l,'饮月 · 弃置丹恒取消战技',[1],()=>1,true)){aim(x,'取消');move(s,s.underId||1,'pile');s.under=false;delete s.underId;say('饮月取消了战技');return null}
+    if(cancelWithUnder(x))return null
     if((live(s,r,16)||r.hand.includes(16))&&chooseFor('pile',l,'玲可 · 弃置自身保护'+name(x),[16],()=>power(x)-10,true)){aim(x,'保护');discard(l,16);return null}
     return x
    }
    const copy=x=>{if(x&&!used.has(x)&&skill(x)){say(name(id)+'复制'+name(x));resolve(j,id,x)}}
    const cleanse=x=>{
-    s.mod[x]=(s.mod[x]||0)-(s.negative[x]||0)
-    delete s.negative[x]
-    if(s.markSources?.[x])s.markSources[x]=s.markSources[x].filter(([,v])=>v>0)
+    const removed=cleanseMarks(s,x)
+    if(removed)say(name(src)+'移除了'+name(x)+'的负面标记 −'+removed)
+    return removed
    }
    const protect=x=>{s.shield[x]=id;say(name(x)+'获得护盾')}
    const fresh=a=>a.filter(i=>!used.has(i)&&skill(i))
@@ -326,9 +344,10 @@ const Duel=(()=>{
     case 39:
      a=mates.slice()
      for(let n=0;n<2;n++){
-      x=pick('汲取队友战力 '+(n+1)+' / 2',a,i=>[35,89,109].includes(i)?10:1,true)
+      x=select('汲取队友战力 '+(n+1)+' / 2',a,i=>[35,89,109].includes(i)?10:1,true)
       if(!x)break
-      change(x,-1);change(id,2);a=without(a,x)
+      a=without(a,x)
+      if(!cancelWithUnder(x)){change(aim(x),-1);change(id,2)}
      }break
     case 40:
      if(q.topazUsed){say('托帕的检索本局已用');break}
@@ -384,7 +403,7 @@ const Duel=(()=>{
     }
     case 80:change(target(enemy),mates.some(i=>i===54||is(i,'巡猎'))?-4:-2);break
     case 81:if(id!==src)drawOne()
-     x=pick('净化负面标记与锁定',t.filter(i=>s.negative[i]||s.lock[i]!=null),i=>base(i)-power(i))
+     x=pick('净化负面标记与锁定',t.filter(i=>wounded(s,i)||s.lock[i]!=null),i=>base(i)-power(i))
      if(x){cleanse(x);delete s.lock[x]}break
     case 82:{
      l=player(others.filter(i=>enemy.some(x=>owner(x)===i)))
@@ -430,15 +449,34 @@ const Duel=(()=>{
      if(addElement(s,x,y))say(name(x)+'获得'+y+'属性')
      break
     }
-    case 92:drawOne();x=pick('选择一名队友，移除负面标记并增加战力',mates,i=>wounded(s,i)?20:i===90?15:1,true)
-     if(x){const v=wounded(s,x)||x===90?4:2;cleanse(x);change(x,v)}break
+    case 92:
+     if(s.deck.length){drawOne();say(name(src)+'摸一张牌')}
+     x=pick('选一名队友净化并 +2，移除负面标记或选中遐蝶时再 +2',mates,i=>wounded(s,i)?20:i===90?15:1,true)
+     if(x){
+      const removed=cleanse(x),v=removed||x===90?4:2
+      change(x,v)
+      if(removed)aim(x,'净化 −'+removed+'，战技 +'+v)
+     }break
     case 93:x=target(enemy.filter(i=>power(i)>power(id)));if(x){change(x,-2);change(id,2);if(power(x)>power(id))change(id,2)}break
-    case 95:for(let r=0;r<2&&enemy.length;r++){x=pick('弃手牌攻击',h,i=>5-base(i),true);if(!x)break;discard(j,x);change(target(enemy),-3)}break
-    case 97:change(target(enemy.filter(i=>s.negative[i])),-2);break
+    case 95:
+     for(let r=0;r<2;r++){
+      // 玲可可能在上一击中弃置自身。先确认还有目标，再支付下一张手牌。
+      a=enemies()
+      if(!a.length)break
+      x=pick('弃手牌攻击',h,i=>5-base(i),true,'pile')
+      if(!x)break
+      discard(j,x);change(target(a),-3)
+     }break
+    case 97:change(target(enemy.filter(i=>wounded(s,i))),-2);break
     case 98:x=pick('选择队友',mates.filter(i=>i===94||base(i)<=6),i=>skill(i)?benefit(q,i):5);if(x){if(skill(x))copy(x);else change(x,5)}break
     case 99:x=pick('选择一名队友',mates,i=>trainSeats[1].includes(i)?20:12-power(i),true)
      if(x){if(trainSeats[1].includes(x))protect(x);else change(x,-2);change(id,4)}break
-    case 100:a=mates.slice();for(let r=0;r<2&&a.length;r++){x=pick('赋予护盾',a,power);protect(x);a=without(a,x)}break
+    case 100:
+     a=mates.slice()
+     for(let r=0;r<2&&a.length;r++){
+      x=select('赋予护盾',a,power);a=without(a,x)
+      if(!cancelWithUnder(x))protect(aim(x))
+     }break
     case 102:change(target(enemy),-2-Math.min(3,mates.filter(i=>elementsOf(s,i).includes('火')).length+Number(mates.includes(52))));break
     case 104:if(h.length&&s.pile.length){x=cheapest(false,'pile');y=s.pile[0];take(y,'h'+j);move(s,x,'pile');drawOne()}break
     case 105:x=target(enemy,i=>power(i)<=6?15:power(i));if(x){change(x,-2);if(power(x)<=4){change(x,-2);change(id,2)}}break
@@ -475,7 +513,8 @@ const Duel=(()=>{
    const startTeam=ps.map(q=>q.team.slice())
    const drop=()=>{
     const opts=(s.phase==='space'||p.team.length>capacity(s,p)?p.team:[...p.hand,...p.team]).filter(i=>!hard(i))
-    const x=chooseFor('pile',k,s.phase==='space'?'满编 · 选择离队角色':'替换 · 弃置一张手牌或一名己方队员',opts,i=>remove(s,p,i))
+    const prompt=s.phase==='space'?'满编 · 选择离队角色':p.team.length>capacity(s,p)?'替换 · 编队超员，请弃置一名己方队员':'替换 · 弃置一张手牌或一名己方队员'
+    const x=chooseFor('pile',k,type==='take'?'接应'+name(start.pile[0])+' · '+prompt:prompt,opts,i=>remove(s,p,i))
     action(s,'drop',x);say('弃置'+name(x));afterDiscard(k,x)
    }
    if(type==='pass')order()

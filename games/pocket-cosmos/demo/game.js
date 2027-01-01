@@ -193,7 +193,7 @@ function listCards(){
 }
 function rules(){
  const blocks=RULES.split('## ').slice(1).map(b=>{const [t,...lines]=b.trim().split('\n');return '<details><summary>'+t+'</summary>'+lines.filter(Boolean).map(l=>ruleLine(l,escapeText)).join('')+'</details>'})
- show('游戏规则 · 1.4','<article><strong>收集队员，在终局取得最高战力，或集齐同行阵容直接获胜。</strong><p>起手 5 张，可一次换掉任意数量的牌，也可以全部保留。所有人补足 5 张后，将换出的牌混洗组成公共弃牌堆。每回合可打出手牌、寻访、接应、认领星神或跳过。只有从手牌打出才发动战技。跳过会让手牌补满空位，并结束你在本局的行动。</p><p>选中手牌后点牌上的「打出」，或直接拖进自己的编队。点手牌旁的主牌堆寻访，点弃牌堆接应。点两摞牌角上的张数查看牌包或弃牌。选择战技目标时点高亮的牌，允许撤回时可右键、按 Esc 或点「撤回出牌」。要提前结束行动，点回合栏的「•••」。拖出高亮区松开或按 Esc 取消。</p><p>角色修订版新增独立的衣匠。「连携」提示两名搭档在场，实际收益仍按卡面时机结算。</p><p>启用星神后每人多一个正常回合。双人和三人局从 8 回合增至 9 回合，四人局从 7 回合增至 8 回合。编队上限不变。开局公开本局全部星神。每人可花一次行动认领一位，不能更换。寻访通常四选一，共鸣达到 +4 时五选一。只剩你行动时固定二选一，不足时全看，仍需弃一张。轮抽仅供实体桌或 TTS 手动结算。</p>'+blocks.splice(5,1).join('')+blocks.join('')+'</article>')
+ show('游戏规则 · 1.4','<article><strong>收集队员，在终局取得最高战力，或集齐同行阵容直接获胜。</strong><p>起手 5 张，可一次换掉任意数量的牌，也可以全部保留。所有人补足 5 张后，将换出的牌混洗组成公共弃牌堆。每回合可打出手牌、寻访、接应、认领星神或跳过。只有从手牌打出才发动战技。跳过会让手牌补满空位，并结束你在本局的行动。</p><p>选中手牌后点牌上的「打出」，或直接拖进自己的编队。点主牌堆寻访。点弃牌堆看牌，点「接应」拿堆顶。选好要弃的牌前，可以撤回接应。点两摞牌角上的张数查看牌包或弃牌。选择战技目标时点高亮的牌，允许撤回时可右键、按 Esc 或点「撤回出牌」。要提前结束行动，点回合栏的「•••」。拖出高亮区松开或按 Esc 取消。</p><p>角色修订版新增独立的衣匠。「连携」提示两名搭档在场，实际收益仍按卡面时机结算。</p><p>启用星神后每人多一个正常回合。双人和三人局从 8 回合增至 9 回合，四人局从 7 回合增至 8 回合。编队上限不变。开局公开本局全部星神。每人可花一次行动认领一位，不能更换。寻访通常四选一，共鸣达到 +4 时五选一。只剩你行动时固定二选一，不足时全看，仍需弃一张。轮抽仅供实体桌或 TTS 手动结算。</p>'+blocks.splice(5,1).join('')+blocks.join('')+'</article>')
 }
 const lessonKey='elio-training-1'
 function lessonStart(){
@@ -255,7 +255,7 @@ function coach(){
   if(!question&&op==='pick'&&s.phase!=='draft'&&selected===target)root.querySelector('.play-card')?.classList.add('guided')
  }
  refresh()
- for(const b of root.querySelectorAll('[data-op=pick],[data-op=answer],[data-op=play],[data-op=more],[data-op=toggleAll],[data-op=draft],.table-stack')){
+ for(const b of root.querySelectorAll('[data-op=pick],[data-op=answer],[data-op=play],[data-op=more],[data-op=toggleAll],[data-op=draft],[data-op=take],.table-stack[data-op=draw]')){
   if(!b.classList.contains('guided')){
    b.disabled=true
    if(b.matches('.play-card'))b.hidden=true
@@ -328,10 +328,12 @@ function schedule(){
   play(computerMove())
  },Math.max(settings.speed===1?1050:300,animationUntil-performance.now()))
 }
-function play(cmd){if(s.phase==='end'||job)return;job={cmd,answers:[]};update(true)}
+function play(cmd){if(s.phase==='end'||job)return;job={cmd,answers:[],originalSelection:selected};update(true)}
 function retractPlay(back=false){
- if(!job||!question?.retract||s.turn!==0||job.cmd[0]!=='play')return
- selected=job.cmd[1]
+ if(!job||!question?.retract||s.turn!==0)return
+ if(job.cmd[0]==='play')selected=job.cmd[1]
+ else if(job.cmd[0]==='take')selected=job.originalSelection
+ else return
  if(back&&job.answers.length)job.answers.pop()
  else job=null
  update()
@@ -339,6 +341,7 @@ function retractPlay(back=false){
 function cancelChoice(){
  if(!question||popup.open||scene!=='play')return
  if(question.retract)return retractPlay()
+ if(question.context===37)return note('请选择弃置或保留下方的牌')
  if(question.optional&&question.context!==44){
   job.answers.push(null);return update(true)
  }
@@ -433,10 +436,11 @@ function pileLink(draw,short=false){
 function pileLinks(){return '<span class="pile-links">'+pileLink(true)+pileLink(false)+'</span>'}
 function tablePiles(me,myTurn){
  const top=view.pile[0]
- const stack=(op,face,label,disabled)=>'<div class="stack-box">'+button(op,'<span class="stack-face">'+face+'</span><span class="stack-label">'+label+'</span>','table-stack',op==='take'&&top?top:'',disabled)+pileLink(op==='draw',true)+'</div>'
- return '<div class="table-piles">'+
-  stack('draw',icon('star'),searchLabel(view,me,true),!myTurn||!canSearch(s))+
-  stack('take',top?art(top):icon('pile'),'接应',!myTurn||!top)+'</div>'
+ const face=(artwork,label)=>'<span class="stack-face">'+artwork+'</span><span class="stack-label">'+label+'</span>'
+ return '<div class="table-piles"><div class="stack-box">'+
+  button('draw',face(icon('star'),searchLabel(view,me,true)),'table-stack','',!myTurn||!canSearch(s))+pileLink(true,true)+'</div>'+
+  '<div class="stack-box discard-stack">'+button('pile',face(top?art(top):icon('pile'),'查看弃牌'),'table-stack',top||'')+
+  pileLink(false,true)+button('take','接应','take-action','',!myTurn||!top)+'</div></div>'
 }
 // A public play can be inspected even if the card left the board during resolution.
 // Keep it separate from the hand selection used by the play button.
@@ -523,7 +527,7 @@ function bindTableDrag(){
  }
  const draw=find('[data-op=draw]:enabled'),take=find('[data-op=take]:enabled')
  if(draw)CardDrag.bind(find('.stock-count'),[find('.arena .hand'),draw],'寻访',()=>draw.click())
- if(take)CardDrag.bind(bin,[team,take],'接应',()=>take.click())
+ if(take)CardDrag.bind(find('.discard-stack .table-stack'),[team,take],'接应',()=>take.click())
  if(draw)CardDrag.bind(draw,[find('.arena .hand')],'寻访',()=>draw.click())
  if(take)CardDrag.bind(take,[team],'接应',()=>take.click())
 }
@@ -609,7 +613,9 @@ function showEffects(before,after,cmd){
    if(after.guard?.[id]&&!before.guard?.[id]){bits.push('保护');kind='ward'}
    if(after.off[id]&&!before.off[id]){bits.push('失效');kind='harm'}
    if(before.lock[id]!==after.lock[id]&&after.lock[id]!=null){bits.push('锁定');kind='ward'}
-   if((before.negative?.[id]<0&&!after.negative?.[id])||(before.lock[id]!=null&&after.lock[id]==null)){
+   const cleaned=routes.find(r=>r.to===id&&r.note?.startsWith('净化'))?.note
+   if(cleaned){bits.push(cleaned);kind='gain'}
+   else if((wounded(before,id)&&!wounded(after,id))||(before.lock[id]!=null&&after.lock[id]==null)){
     bits.push('净化');kind='gain'
    }
    const added=after.addedElements?.[id]||[]
@@ -617,7 +623,7 @@ function showEffects(before,after,cmd){
    if(after.echo?.[id]!==before.echo?.[id]&&after.echo?.[id])bits.push('复制')
    if(after.watch?.[id]!==before.watch?.[id]&&after.watch?.[id])bits.push('标记')
    if(id===54&&after.jia>(before.jia||0))bits.push('天赋 '+after.jia+'/4')
-   if(delta)bits.push((delta>0?'+':'−')+Math.abs(delta))
+   if(delta&&!cleaned)bits.push((delta>0?'+':'−')+Math.abs(delta))
    if(bits.length)effects.set(id,[kind,bits.join(' ')])
   }
  }
@@ -733,10 +739,12 @@ function promptChoice(){
  const {title,items,labels,optional,context,retract}=question
  const arena=root.querySelector('.arena'),bar=arena.querySelector('.banner')
  arena.classList.add('choosing')
- const skip=context===44?'弃掉剩余牌':context===40?'直接入队':context===112?'不强化':recentPlay?'不响应':job.answers.length?'停止选择':'不发动'
- const controls=(retract&&job.answers.length?button('stepBack','上一步'):'')+
+ const defending=context===37&&items[0]===underCard(view)
+ const skip=defending?'不取消':context===92?'只摸牌':context===44?'弃掉剩余牌':context===40?'直接入队':context===112?'不强化':recentPlay?'不响应':job.answers.length?'停止选择':'不发动'
+ const controls=(defending?button('answer','弃置'+cn(items[0])+'，取消指定','primary',0):'')+
+   (retract&&job.answers.length?button('stepBack','上一步'):'')+
    (optional?button('skip',skip):'')+
-   (retract?button('retract',icon('back')+'撤回出牌','retract'):'')
+   (retract?button('retract',icon('back')+(job.cmd[0]==='take'?'撤回接应':'撤回出牌'),'retract'):'')
  bar.classList.add('target-bar')
  bar.innerHTML='<h2 aria-live="polite">'+escapeText(title)+'</h2><div>'+controls+'</div>'
  const rack=arena.querySelector('.rack')
@@ -775,7 +783,7 @@ function promptChoice(){
    return button(i<0?'inspect':'answer',art(id),'mini target-face '+(i<0?'unavailable':'eligible'),id)
   }).join('')+'</div>'
   const fromDeck=other.every(id=>view.deck.includes(id))
-  tray.innerHTML=(pile?list(view.pile,'弃牌堆'):'')+(other.length?list(other,fromDeck?'主牌堆':'可选牌'):'')
+  tray.innerHTML=(pile?list(view.pile,'弃牌堆'):'')+(other.length?list(other,defending?'饮月下方':fromDeck?'主牌堆':'可选牌'):'')
   for(const el of tray.querySelectorAll('.eligible'))target(el,items.indexOf(+el.dataset.v))
   if(rack.querySelector('.eligible'))rack.before(tray)
   else rack.replaceWith(tray)
@@ -788,14 +796,14 @@ function promptChoice(){
   const first=tray.querySelector('.eligible')
   if(first){
    tray.scrollLeft=Math.max(0,first.offsetLeft-tray.clientWidth*.32)
-   showDetail(+first.dataset.v)
+   showDetail(defending?(recentPlay?.played||job.cmd[1]):+first.dataset.v)
   }
  }else showDetail(context||recentPlay?.played||items[0])
- const dest={hand:'加入手牌',pile:'弃置',team:'加入编队',bottom:'放回牌堆底'}[question.destination]||'确认选择'
+ const dest=defending?'弃置并取消指定':{hand:'加入手牌',pile:'弃置',team:'加入编队',bottom:'放回牌堆底'}[question.destination]||'确认选择'
  const pad=arena.querySelector('.latest')
  pad.classList.add('drop-pad')
  pad.dataset.action=dest
- pad.innerHTML='<span>点击高亮的牌'+dest+'</span>'+(rack.isConnected?'':pileLinks())
+ pad.innerHTML='<span>'+(defending?'点下方的'+cn(items[0])+'，弃置并取消指定':'点击高亮的牌'+dest)+'</span>'+(rack.isConnected?'':pileLinks())
 }
 function results(){
  switchTo('result')
@@ -823,7 +831,7 @@ function hover(e){
  if(e.type==='pointerover'&&recentPlay)return
  if(e.type==='pointermove'&&(!recentPlay||e.pointerType==='touch'||(!e.movementX&&!e.movementY)))return
  if(document.body.classList.contains('card-dragging'))return
- const b=e.target.closest('.handcard,.piece,.target-face,.god-row [data-op=offer],.table-stack[data-op=take]:not([data-v=""])')
+ const b=e.target.closest('.handcard,.piece,.target-face,.god-row [data-op=offer],.table-stack[data-op=pile]:not([data-v=""])')
  if(!b||inspectedCard===b)return
  inspectedCard=b
  queueDetail(+b.dataset.v)
@@ -832,7 +840,7 @@ root.addEventListener('pointerover',hover)
 root.addEventListener('pointermove',hover,{passive:true})
 root.addEventListener('focusin',hover)
 function leaveCard(e){
- const b=e.target.closest('.handcard,.piece,.target-face,.god-row [data-op=offer],.table-stack[data-op=take]:not([data-v=""])')
+ const b=e.target.closest('.handcard,.piece,.target-face,.god-row [data-op=offer],.table-stack[data-op=pile]:not([data-v=""])')
  if(!b||b!==inspectedCard||b.contains(e.relatedTarget))return
  inspectedCard=null
  queueDetail(recentPlay?.played||question?.context||selected)

@@ -87,7 +87,31 @@ function rivalElements(s,p){
  return Math.max(0,...(s.players||[]).filter(q=>q!==p&&(p.seat==null?!q.team.includes(91):q.seat!==p.seat)).map(q=>teamElements(s,q.team).size))
 }
 function pathsOf(s,id){return [CARDS[id].path,...(s.paths?.[id]||[])]}
-const wounded=(s,i)=>(s.negative?.[i]??s.mod[i]??0)<0
+// Older saves can have only the net modifier, or individual sources without a total.
+function penalty(s,id){
+ const stored=s.negative?.[id]
+ if(stored!=null)return Math.min(0,stored)
+ const known=s.markSources?.[id]?.reduce((n,[,v])=>n+Math.min(0,v),0)||0
+ return Math.min(known,s.mod[id]||0)
+}
+const wounded=(s,i)=>penalty(s,i)<0
+function cleanseMarks(s,id){
+ const removed=-penalty(s,id)
+ if(removed)s.mod[id]=(s.mod[id]||0)+removed
+ if(s.negative)delete s.negative[id]
+ if(s.markSources?.[id])s.markSources[id]=s.markSources[id].filter(([,v])=>v>0)
+ return removed
+}
+function underCard(s){
+ const id=s.underId||1
+ return s.under&&s.out.includes(id)?id:0
+}
+function releaseUnder(s){
+ const id=underCard(s)
+ s.under=false
+ delete s.underId
+ if(id)move(s,id,'pile')
+}
 // A team bonus never changes individual power, locks or the targets of skills.
 function resonance(s,p){
  if(!s.gods||!p.god||!p.team.length)return 0
@@ -222,6 +246,7 @@ function move(s,id,dest){
  if(!src||!z[dest])throw Error('找不到该牌或目标位置')
  if(CARDS[id].kind==='衍生物'&&!dest.startsWith('t')&&dest!=='stock'&&!(id===63&&dest.startsWith('h')))dest='stock'
  if(dest==='stock'&&CARDS[id].kind!=='衍生物')throw Error('仅衍生物可以归还供应区')
+ if(src==='out'&&src!==dest&&id===underCard(s)){s.under=false;delete s.underId}
  z[src].splice(z[src].indexOf(id),1)
  if(src.startsWith('t')&&src!==dest){
   if(id===54)delete s.jia
@@ -235,7 +260,7 @@ function move(s,id,dest){
   }
   delete s.mod[id];delete s.off[id];delete s.lock[id]
   if(id===25&&z[src].includes(58))move(s,58,'stock')
-  if(id===37&&s.under&&s.out.includes(s.underId||1)){s.under=false;move(s,s.underId||1,'pile');delete s.underId}
+  if(id===37&&s.under)releaseUnder(s)
  }
  if(dest==='deck'||dest==='pile')z[dest].unshift(id)
  else z[dest].push(id)
@@ -328,7 +353,7 @@ function entryEffect(s,p,j,by,id,entering=true){
   s.log.push(CARDS[id].name+'触发椒丘天赋 +1（'+s.jia+'/4）')
  }
  if(id===1&&(s.deck.includes(37)||s.pile.includes(37))){
-  move(s,1,'out');s.under=true;move(s,37,t);shuffle(s,s.deck);s.log.push('丹恒叠在饮月下方')
+  move(s,1,'out');s.under=true;s.underId=1;move(s,37,t);shuffle(s,s.deck);s.log.push('丹恒叠在饮月下方')
  }
  if(id===2||id===81||id===7&&p.hand.length<2||id===17&&p.team.some(x=>x!==by&&tag(x,'仙舟「罗浮」',s))||id===86&&p.team.includes(11)||id===110&&(p.team.includes(24)||teamElements(s,p.team).size>=3)||id===113&&p.team.some(x=>x===83||CARDS[x].kind==='衍生物'))draw()
  if(id===34){draw();if(s.players.some(q=>q.hand.length+q.team.length>=p.hand.length+p.team.length+2))draw()}

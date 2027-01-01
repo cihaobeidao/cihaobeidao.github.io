@@ -37,7 +37,7 @@ function ruleLine(line,escape){
 function marksOn(s,id){
  if(!s)return []
  const marks=[],add=(type,code,desc)=>marks.push({type,code,desc})
- const neg=Math.min(0,s.negative?.[id]??s.mod?.[id]??0),pos=(s.mod?.[id]||0)-neg
+ const neg=penalty(s,id),pos=(s.mod?.[id]||0)-neg
  const name=x=>CARDS[x]?.name||'其他来源'
  if(neg)add('minus','−'+(-neg),'负面标记 −'+(-neg))
  if(pos>0)add('plus','+'+pos,'正面标记 +'+pos)
@@ -52,7 +52,7 @@ function marksOn(s,id){
   if(type==='echo')add(type,'仿',id===to?'战力被'+name(by)+'复制':'复制'+name(to)+'的战力')
   else add(type,'记',id===to?'被'+name(by)+'标记':'标记了'+name(to))
  }
- if(id===37&&s.under)add('under','叠','下方叠放 '+name(s.underId||1))
+ if(id===37&&underCard(s))add('under','叠','下方叠放 '+name(underCard(s)))
  return marks
 }
 function markBadge(s,id){

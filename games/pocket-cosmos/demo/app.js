@@ -183,7 +183,7 @@ document.addEventListener('click',e=>{
    if(a==='shuffle')shuffle(s,s.deck)
    if(a==='add'){
     s.negative??={}
-    if(m<0)s.negative[id]=(s.negative[id]??Math.min(s.mod[id]||0,0))+m
+    if(m<0||wounded(s,id))s.negative[id]=penalty(s,id)+Math.min(0,m)
     s.mod[id]=(s.mod[id]||0)+m
    }
    if(a==='addElement'){
@@ -209,11 +209,10 @@ document.addEventListener('click',e=>{
    }
    if(a==='unward'&&s.shield)delete s.shield[id]
    if(a==='cleanse'){
-    s.mod[id]=(s.mod[id]||0)-(s.negative?.[id]??Math.min(0,s.mod[id]||0))
-    if(s.negative)delete s.negative[id]
+    cleanseMarks(s,id)
    }
    if(a==='lock')s.lock[id]=m
-   if(a==='clear')for(const marks of [s.addedElements,s.negative,s.mod,s.off,s.lock,s.shield,s.guard,s.watch,s.echo])if(marks)delete marks[id]
+   if(a==='clear')for(const marks of [s.addedElements,s.negative,s.markSources,s.mod,s.off,s.lock,s.shield,s.guard,s.watch,s.echo])if(marks)delete marks[id]
    if(a==='mute')s.off[id]=!s.off[id]
    if(a==='extra')s.again=!s.again
    if(a==='bonus')s.players[who].bonus+=delta
