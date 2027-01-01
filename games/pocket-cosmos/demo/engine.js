@@ -84,17 +84,17 @@ const wounded=(s,i)=>(s.negative?.[i]??s.mod[i]??0)<0
 const doubleBloom=(s,p)=>live(s,p,46)&&p.team.includes(104)
 // Pair indicators show available partners, not a second scoring effect.
 const bonds=[
- [46,104,'双花同台　花火 × 火花'],
- [111,96,'终结技　吉尔伽美什 × Saber'],
- [112,95,'宝石与弓　远坂凛 × Archer'],
- [117,118,'巡演　耀嘉音 × 艾莲'],
- [87,119,'金织　阿格莱雅 × 衣匠']
+ [46,104],
+ [111,96],
+ [112,95],
+ [117,118],
+ [87,119]
 ]
 function bond(s,p,i){
  const b=bonds.find(([a,b])=>(i===a||i===b)&&p.team.includes(a)&&p.team.includes(b))
  if(!b)return ''
- const [a,x,label]=b
- return (a===117?!s.off[a]||!s.off[x]:!s.off[a===87?x:a])?label:''
+ const [a,x]=b
+ return (a===117?!s.off[a]||!s.off[x]:!s.off[a===87?x:a])?CARDS[a].name+' × '+CARDS[x].name:''
 }
 function score(s,p,final=s.phase==='end'){
  const t=p.team,has=id=>live(s,p,id),count=fn=>t.filter(fn).length

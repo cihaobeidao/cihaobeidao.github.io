@@ -348,13 +348,13 @@ const Duel=(()=>{
      if(addElement(s,x,y))say(name(x)+'获得'+y+'属性')
      break
     }
-    case 92:drawOne();x=pick('小伊卡 · 选择治疗目标',mates,i=>wounded(s,i)?20:i===90?15:1,true)
+    case 92:drawOne();x=pick('选择一名队友，移除负面标记并增加战力',mates,i=>wounded(s,i)?20:i===90?15:1,true)
      if(x){const v=wounded(s,x)||x===90?4:2;cleanse(x);change(x,v)}break
     case 93:x=target(enemy.filter(i=>power(i)>power(id)));if(x){change(x,-2);change(id,2);if(power(x)>power(id))change(id,2)}break
     case 95:for(let r=0;r<2&&enemy.length;r++){x=pick('弃手牌攻击',h,i=>5-base(i),true);if(!x)break;discard(j,x);change(target(enemy),-3)}break
     case 97:change(target(enemy.filter(i=>s.negative[i])),-2);break
     case 98:x=pick('选择队友',mates.filter(i=>i===94||base(i)<=6),i=>skill(i)?benefit(q,i):5);if(x){if(skill(x))copy(x);else change(x,5)}break
-    case 99:x=pick('守望 · 选择队友',mates,i=>trainSeats[1].includes(i)?20:12-power(i),true)
+    case 99:x=pick('选择一名队友',mates,i=>trainSeats[1].includes(i)?20:12-power(i),true)
      if(x){if(trainSeats[1].includes(x))protect(x);else change(x,-2);change(id,4)}break
     case 100:a=mates.slice();for(let r=0;r<2&&a.length;r++){x=pick('赋予护盾',a,power);protect(x);a=without(a,x)}break
     case 102:change(target(enemy),-2-Math.min(3,mates.filter(i=>elementsOf(s,i).includes('火')).length+Number(mates.includes(52))));break
@@ -364,7 +364,7 @@ const Duel=(()=>{
     case 108:a=enemy.filter(i=>power(i)>power(id));if(a.length)change(target(a),-4);else change(id,2);break
     case 109:x=target(enemy,i=>wounded(s,i)?20:power(i));if(x)change(x,wounded(s,x)?-5:-2);break
     case 112:x=target(enemy);if(x){
-     y=pick('消耗宝石 · 弃一张手牌',h,i=>6-base(i)+(mates.includes(95)?4:0),true,'pile')
+     y=pick('可弃置一张手牌，改为令目标-5',h,i=>6-base(i)+(mates.includes(95)?4:0),true,'pile')
      if(y)discard(j,y)
      change(x,y?-5:-2);if(mates.includes(95))drawOne()
     }break
