@@ -1,4 +1,13 @@
 'use strict'
+function roundBadge(s){
+ const n=Math.min(active(s).round+(s.extra?0:1),s.limit),last=!s.extra&&n===s.limit
+ const text=s.extra?'额外回合':last?'最后回合':'第 '+n+' 回合'
+ return '<span class="round-badge'+(last?' last':s.extra?' bonus':'')+'" role="status"><b>'+text+'</b><small>'+n+' / '+s.limit+'</small></span>'
+}
+const godColors=['#ff9263','#f1bd67','#a2dfff','#77d2ff','#68e4ac','#b699ff','#fc829d','#ff84c0','#f6cb90','#81ebe2']
+function godArt(id){
+ return '<i class="god-art"><img src="'+CARDS[id].image+'" alt=""></i>'
+}
 // 两个桌面共用公开星神区，只按当前编队预览，不读取任何人的手牌。
 function godRow(s,p,desk=false){
  if(!s.gods)return ''
@@ -6,9 +15,10 @@ function godRow(s,p,desk=false){
  const labels=desk?'data-act="offer" data-value':'data-op="offer" data-v'
  const preview=s.phase==='action'&&!p.god&&!p.passes
  const label=preview&&p===active(s)?'认领星神':s.phase==='draft'?'本局星神':'可选星神'
- return '<div class="god-row'+(ids.length>8?' dense':'')+'"><strong>✦ '+label+'</strong>'+ids.map(id=>{
+ if(!ids.length)return ''
+ return '<div class="god-row"><strong>'+label+'</strong>'+ids.map(id=>{
   const c=CARDS[id],v=preview?resonance(s,{...p,god:id}):0
-  return '<button '+labels+'="'+id+'" title="'+c.name+' · '+c.skills[0]+'"><img src="'+c.image+'" alt=""><span>'+c.name+'</span>'+(v?'<b class="'+(v>=4?'lit':'')+'">+'+v+'</b>':'')+'</button>'
+  return '<button '+labels+'="'+id+'" style="--god-color:'+godColors[id-68]+'" title="'+c.name+' · '+c.skills[0]+'">'+godArt(id)+'<span>'+c.name+'</span>'+(v?'<b class="'+(v>=4?'lit':'')+'">+'+v+'</b>':'')+'</button>'
  }).join('')+'</div>'
 }
 function godPrompt(s,p,id){

@@ -6,7 +6,7 @@ const CardDrag=(()=>{
   const targets=zones.filter(Boolean)
   if(!source||source.disabled||!targets.length)return
   source.classList.add('drag-source')
-  source.title=[source.title,'拖动'+label].filter(Boolean).join(' · ')
+  if(source.closest('#desk'))source.title=[source.title,'拖动'+label].filter(Boolean).join(' · ')
   source.addEventListener('dragstart',e=>e.preventDefault())
   source.addEventListener('pointerdown',e=>{
    if(drag||!e.isPrimary||e.button!==0||source.matches('.draft .marked'))return

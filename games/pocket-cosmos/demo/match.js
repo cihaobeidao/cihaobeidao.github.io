@@ -10,13 +10,13 @@ const Duel=(()=>{
  const attack=[5,9,15,21,23,112,36,38,51,52,54,80,82,84,93,97,91,102,105,109]
  const paths=[...new Set(main.map(i=>C[i].path))]
  function create(n,seed,packs,style=0,gods=false){
-  const s=setup(n,seed,'draw',!!gods,normalLimit(n),packs)
+  const s=setup(n,seed,'draw',!!gods,undefined,packs)
   Object.assign(s,{paths:{},addedElements:{},guard:{},echo:{},watch:{},negative:{},shield:{},history:[],first:(seed>>>5)%n})
   s.players.forEach((p,k)=>{p.style=k===0?0:style||1+(k-1+seed)%3;p.title=['你','银羽','青岚','赤霄'][k]})
   return s
  }
  function benefit(p,i){
-  if(!skill(i))return 0
+  if(!skill(i)||i===40&&p.topazUsed)return 0
   let v=growth.includes(i)?6:attack.includes(i)?4:3
   if(trailblazers.includes(i)||[25,29,13,49].includes(i))v+=3
   if(p.style===2&&growth.includes(i)||p.style===3&&attack.includes(i))v+=3
@@ -31,7 +31,20 @@ const Duel=(()=>{
   return points+(p.style===1?.38:0)*(points-q.team.reduce((a,x)=>a+base(x),0))+h.reduce((a,i)=>a+benefit(p,i)*.55,0)
  }
  const remove=(s,p,i)=>worth(s,p,without(p.team,i),without(p.hand,i))+(i===49?3:0)
+ // Only public cards and this seat's own hand inform its plan.
+ function plan(s,p,id){
+  const own=[...p.team,...p.hand],others=own.filter(i=>i!==id)
+  const crew=i=>trainSeats.some(row=>row.includes(i))
+  if(trailblazers.includes(id))return 5+others.filter(crew).length*2
+  if(crew(id)&&!trainSeats.some(row=>row.includes(id)&&row.some(i=>others.includes(i))))
+   return (others.some(i=>trailblazers.includes(i))?5:2)+others.filter(crew).length
+  if(id===40)return p.topazUsed?0:6
+  if(id===83&&others.some(i=>[32,49,113].includes(i)))return 5
+  if(others.some(i=>trailblazers.includes(i)&&tag(id,C[i].tags[1],s)))return 2
+  return 0
+ }
  function mulligan(s,p){
+  if(p.difficulty===0)return p.hand.filter(i=>base(i)<6)
   // 同起手对照的常规策略。只评估已有手牌，整批锁定后才补牌。
   let hand=p.hand
   const swaps=[]
@@ -39,7 +52,7 @@ const Duel=(()=>{
    const now=worth(s,p,[],hand)
    let lowest=8.5,drop
    for(const id of hand){
-    const marginal=now-worth(s,p,[],without(hand,id))
+    const marginal=now-worth(s,p,[],without(hand,id))+(p.difficulty===2?plan(s,p,id):0)
     if(marginal<lowest){lowest=marginal;drop=id}
    }
    if(!drop)break
@@ -52,6 +65,17 @@ const Duel=(()=>{
   if(s.phase==='draft')return ['draft',mulligan(s,p)]
   const q={...p,team:t.concat(h).slice(0,capacity(s,p))}
   if(together(s,q))return ['pass']
+  if(p.difficulty===0&&(p.round+s.seed)%3===0){
+   if(s.gods&&!p.god&&p.round===4){
+    const god=best(availableGods(s),id=>resonance(s,{...p,god:id}))
+    if(god)return ['claim',god]
+   }
+   if(canSearch(s)&&p.round%3===2)return ['draw']
+   if(h.length&&t.length<capacity(s,p))return ['play',best(h,base)]
+   if(s.pile.length&&t.length<capacity(s,p))return ['take']
+   return [canSearch(s)?'draw':'pass']
+  }
+  const expert=p.difficulty===2
   if(s.gods&&!p.god){
    const options=availableGods(s).map(god=>({god,actual:resonance(s,{...p,god}),expected:resonance(s,{...q,god})}))
    const top=best(options,x=>x.expected*10+x.actual)
@@ -59,17 +83,17 @@ const Duel=(()=>{
   }
   const choices=[['pass',0,1]],other=s.players.filter(x=>!x.passes&&x!==p)
   const first=s.pile[0],now=worth(s,p)
-  if(canSearch(s))choices.push(['draw',0,p.style===1?4.5:3.3])
+  if(canSearch(s))choices.push(['draw',0,expert?5.6:p.style===1?4.5:3.3])
   if(first){
    const opts=[...t,...h].filter(i=>!hard(i)&&(t.length<capacity(s,p)||t.includes(i)))
    const delta=opts.map(i=>worth(s,p,[...without(t,i),first],without(h,i))-now)
-   choices.push(['take',0,Math.max(...delta)+.2])
+   choices.push(['take',0,Math.max(...delta)+.2+(expert?plan(s,p,first)*.45:0)])
   }
   const current=resonance(s,p)
   if(t.length<capacity(s,p))for(const i of h){
    let v=benefit(p,i)
    if(!t.length&&[13,39,42,49,55,78,83,98,99,100,107,115,117].includes(i))v=0
-   if(!other.some(o=>o.team.length)&&attack.includes(i))v=0
+   if(i!==54&&!other.some(o=>o.team.length)&&attack.includes(i))v=0
    if([27,42,49].includes(i))v=Math.min(8,t.length*1.9)
    if(i===86&&!t.includes(11)||i===110&&!t.includes(24)&&teamElements(s,[...t,i]).size<3)v=0
    if(i===83&&t.some(x=>[32,49,113,87].includes(x)))v+=3
@@ -77,6 +101,12 @@ const Duel=(()=>{
    if(i===78&&t.some(x=>[29,55].includes(x)))v+=3
    if(i===98&&t.includes(94))v+=3
    if(t.length+h.length>=capacity(s,p)&&growth.includes(i))v*=.65
+   if(expert){
+    if(trailblazers.includes(i)||i===40&&!p.topazUsed)v+=6
+    if(i===83&&t.some(x=>[32,49,113].includes(x)))v+=9
+    if(i===13&&t.some(x=>base(x)>=7)||i===49&&t.length>=3)v+=6
+    if(i===1&&h.some(x=>trailblazers.includes(x)))v-=4
+   }
    if(p.god){
     const next=resonance(s,{...p,team:[...t,i]})
     v+=next-current+(current<4&&next>=4?2:0)
@@ -96,7 +126,7 @@ const Duel=(()=>{
    if(!items.length)return null
    if(who!==human){
     locked=true
-    const x=best(items,rank)
+    const x=ps[who].difficulty===0&&(ps[who].round+s.seed)%3===0&&!labels&&!optional?best(items,i=>destination==='pile'?-base(i):base(i)):best(items,rank)
     return optional&&rank(x)<=0?null:x
    }
    if(k===human&&cmd[0]==='play'&&!locked){
@@ -119,9 +149,11 @@ const Duel=(()=>{
   const random=a=>a.length?a[(s.rand=(Math.imul(1664525,s.rand)+1013904223)>>>0)%a.length]:null
   const draw=j=>{if(s.deck.length)move(s,s.deck[0],'h'+j)}
   const extra=j=>{if(j===k&&!s.extra)s.again=true}
-  const change=(i,v)=>{
+  const applyChange=(i,v,source)=>{
    if(!i||owner(i)<0||!v)return
    s.mod[i]=(s.mod[i]||0)+v
+   s.markSources??={}
+   ;(s.markSources[i]??=[]).push([source,v])
    if(v<0)s.negative[i]=(s.negative[i]||0)+v
    say(name(i)+(v>0?' +':' ')+v)
   }
@@ -160,6 +192,7 @@ const Duel=(()=>{
   const routes=[]
   const used=new Set()
   function resolve(j,id,src=id,priorTeam=null){
+   const change=(i,v)=>applyChange(i,v,src)
    const q=ps[j],t=q.team,h=q.hand
    if(used.has(src)||!skill(src))return
    used.add(src)
@@ -181,7 +214,7 @@ const Duel=(()=>{
    }
    const menu=(label,a,rank,opt=false)=>ask(j,name(src)+' · '+label,a,rank,opt,a,src)
    const player=(a=others)=>ask(j,name(src)+' · 选择玩家',a,i=>score(s,ps[i]).total+6*ps[i].hand.length,false,a.map(i=>ps[i].title),src)
-   const weakest=x=>remove(s,q,x),value=x=>worth(s,q,[...t,x],h)
+   const weakest=x=>remove(s,q,x),value=x=>worth(s,q,[...t,x],h)+(q.difficulty===2?plan(s,q,x):0)
    const take=(x,d='t'+j)=>{if(x){move(s,x,d);if(d.startsWith('t')){aim(x,'入队');say(name(x)+'加入'+ps[+d.slice(1)].title+'的编队')}}}
    const drawOne=()=>draw(j)
    const putBottom=x=>{move(s,x,'deck');s.deck.push(s.deck.shift())}
@@ -197,7 +230,7 @@ const Duel=(()=>{
     }
    }
    function target(a,rank=power,opt=false,attempt=null){
-    let x=select('选择目标',a,rank,opt)
+    let x=select(src===54?'己方 +5（含自身），对手 −5':'选择目标',a,rank,opt)
     if(!x||owner(x)===j)return aim(x)
     const intended=x
     attempt?.add(x)
@@ -215,6 +248,7 @@ const Duel=(()=>{
    const cleanse=x=>{
     s.mod[x]=(s.mod[x]||0)-(s.negative[x]||0)
     delete s.negative[x]
+    if(s.markSources?.[x])s.markSources[x]=s.markSources[x].filter(([,v])=>v>0)
    }
    const protect=x=>{s.shield[x]=id;say(name(x)+'获得护盾')}
    const fresh=a=>a.filter(i=>!used.has(i)&&skill(i))
@@ -296,7 +330,10 @@ const Duel=(()=>{
       if(!x)break
       change(x,-1);change(id,2);a=without(a,x)
      }break
-    case 40:x=search([...s.deck,...s.pile].filter(i=>has(i,'星际和平公司')))
+    case 40:
+     if(q.topazUsed){say('托帕的检索本局已用');break}
+     q.topazUsed=true
+     x=search([...s.deck,...s.pile].filter(i=>has(i,'星际和平公司')))
      if(x){y=pick('可弃手牌将目标拿到手中，跳过则直接入队',h,()=>0,true,'pile');if(y)discard(j,y);take(x,y?'h'+j:'t'+j)}shuffle(s,s.deck);break
     case 42:multi(mates.filter(i=>power(i)<power(id)),3,2);break
     case 44:{
@@ -329,9 +366,16 @@ const Duel=(()=>{
     case 51:x=target([...enemy,...mates].filter(i=>has(i,'星际和平公司')),i=>owner(i)===j?5-power(i):power(i),true)
      if(x){aim(x,owner(x)===j?'离场':'回手');if(owner(x)===j)discard(j,x);else take(x,'h'+owner(x));change(id,5)}break
     case 52:change(target(enemy),mates.some(i=>[50,84,102].includes(i))?-5:-3);break
-    case 53:x=pick('收回队友',mates.filter(i=>C[i].kind==='角色'),i=>has(i,'星际和平公司')?1:0,true)
+    case 53:x=pick('收回队友',mates.filter(i=>C[i].kind==='角色'),i=>has(i,'星际和平公司')&&!(i===40&&q.topazUsed)?1:0,true)
      if(x){aim(x,'回手');if(has(x,'星际和平公司'))extra(j);take(x,'h'+j)}break
-    case 54:x=target([...mates,...enemy],i=>power(i));if(x){y=menu('选择战力变化',['+5','-5'],r=>r===(owner(x)===j?'+5':'-5')?1:0);change(x,+y)}break
+    case 54:{
+     x=target([...t,...enemy],i=>s.lock[i]!=null||s.echo?.[i]?0:owner(i)===j?5:s.shield[i]?1:Math.min(5,power(i))+(power(i)>=5 ? .1 : 0))
+     if(!x)break
+     const prev=power(x),delta=owner(x)===j?5:-5
+     change(x,delta)
+     say(name(x)+(delta>0?' +5':' −5')+'（'+prev+' → '+power(x)+'）')
+     break
+    }
     case 55:x=pick('标记队友',mates);if(x)s.watch[id]=aim(x,'标记');break
     case 78:{
      const lesson=i=>[29,55].includes(i)?4:is(i,'巡猎')?3:2
@@ -439,24 +483,27 @@ const Duel=(()=>{
    if(type==='play'){
     say('打出'+name(id))
     if(s.phase==='space')drop()
+    if((s.jia||0)>(start.jia||0))say('椒丘天赋 +1（'+s.jia+'/4）')
     resolve(k,id,id,startTeam[k])
    }else if(type==='draw'){
     const batch=s.deck.slice(0,searchSize(s))
-    const x=chooseFor('hand',k,searchLabel(s)+' · 选一张加入手牌',batch,i=>worth(s,p,p.team,[...p.hand,i]))
+    const x=chooseFor('hand',k,searchLabel(s)+' · 选一张加入手牌',batch,i=>worth(s,p,p.team,[...p.hand,i])+(p.difficulty===2?plan(s,p,i):0))
     action(s,'recruit',x);say((soloSearch(s)&&batch.length===2?'二选一 · ':batch.length===5?'共鸣 · 五选一 · ':'')+(k===human?'寻访'+name(x):'寻访一张牌'));drop()
    }else if(type==='take'){say('接应'+name(start.pile[0]));drop()}
    else if(type==='pass')say('跳过，手牌补入空位')
    else if(type==='claim')say('认领星神 · '+name(id))
    fit()
    if(!s.extra&&p.round+1>=s.limit&&!p.passes)order()
+   const beforeFill=p.team.length
    action(s,'finish')
+   const filled=p.team.slice(beforeFill)
    const arrived=p.team.filter(i=>!startTeam[k].includes(i)&&i!==id)
    if(arrived.length)say('新队员 '+arrived.map(name).join('、'))
    if(s.gods)for(const q of ps){
     const now=resonance(s,q),prev=resonance(start,start.players[q.seat])
     if(now!==prev)say(q.title+' · '+name(q.god)+'共鸣 +'+prev+' → +'+now)
    }
-   s.history.push({actor:k,step:start.step,text:messages.join(' · '),...(type==='play'?{played:id}:{}),...(routes.length?{routes}:{})})
+   s.history.push({actor:k,step:start.step,text:messages.join(' · '),...(type==='play'?{played:id}:{}),...(routes.length?{routes}:{}),...(filled.length?{filled}:{})})
    return {state:s}
   }catch(e){
    if(e.question)return {question:e.question,state:s}

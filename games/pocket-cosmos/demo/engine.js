@@ -16,8 +16,8 @@ function shuffle(s,arr){
  }
  return arr
 }
-const normalLimit=n=>n===4?7:8
-function setup(n=2,seed=4801,mode='preset',gods=true,limit=normalLimit(n),packs=null){
+const normalLimit=(n,gods=false)=>(n===4?7:8)+Number(!!gods)
+function setup(n=2,seed=4801,mode='preset',gods=true,limit=normalLimit(n,gods),packs=null){
  if(packs&&(mode!=='draw'||packs.length!==n+1||new Set(packs).size!==n+1||packs.some(k=>!Number.isInteger(k)||k<1||k>8)))throw Error('请按人数选包')
  const roster=packs?poolFor(packs):main
  const s={n,seed,limit,packs,rand:seed,mode,gods,players:[],stock:[...supplyIds],pile:[],out:[],turn:0,step:1,extra:false,again:false,mod:{},lock:{},off:{},log:[],phase:mode==='draw'?'draft':'action'}
@@ -67,6 +67,8 @@ function resolveRecruit(s,by,x){
   move(s,x,'t'+s.turn)
   s.mod[x]=(s.mod[x]||0)-recruitPenalty
   s.negative??={};s.negative[x]=(s.negative[x]||0)-recruitPenalty
+  s.markSources??={}
+  ;(s.markSources[x]??=[]).push([by,-recruitPenalty])
  }
  shuffle(s,s.deck)
  s.log.push(CARDS[by].name+' · '+(x?'检索 '+CARDS[x].name+'，战力 −'+recruitPenalty:'未找到目标')+'，已洗主牌堆')
@@ -151,8 +153,9 @@ function score(s,p,final=s.phase==='end'){
  for(const id of t){
   const c=CARDS[id],other=fn=>count(x=>x!==id&&fn(x)),pair=(a,b)=>Number(t.includes(a))+Number(t.includes(b))
   let v=c.power+(s.mod[id]||0)
-  for(const [source,k,b] of [[1,'无名客',2],[2,'空间站「黑塔」',1],[8,'地火',3],[14,'狐人',2],[22,'贝洛伯格',2],[26,'筑城者',2],[32,'仙舟「罗浮」',1],[36,'星核猎手',2],[37,'云上五骁',2],[43,'天才俱乐部',2],[53,'石心十人',2],[115,'石心十人',2]])
+  for(const [source,k,b] of [[1,'无名客',2],[2,'空间站「黑塔」',1],[8,'地火',3],[14,'狐人',2],[22,'贝洛伯格',2],[26,'筑城者',2],[32,'仙舟「罗浮」',1],[36,'星核猎手',2],[37,'云上五骁',2],[43,'天才俱乐部',2]])
    if(id!==source&&has(source)&&tag(id,k,s))v+=b
+  if(tag(id,'石心十人',s))v+=Math.min(2,2*(Number(id!==53&&has(53))+Number(id!==115&&has(115))))
   if(has(11)&&id!==11&&c.kind==='角色'&&pathsOf(s,id).includes('智识'))v++
   if(bloom&&(id===46||id===104))v+=3
   if(has(47)&&pathsOf(s,id).includes('虚无'))v+=path('虚无')>=3?2:1
@@ -221,7 +224,8 @@ function move(s,id,dest){
  if(dest==='stock'&&CARDS[id].kind!=='衍生物')throw Error('仅衍生物可以归还供应区')
  z[src].splice(z[src].indexOf(id),1)
  if(src.startsWith('t')&&src!==dest){
-  for(const dict of [s.addedElements,s.paths,s.shield,s.guard,s.echo,s.watch,s.negative])if(dict)delete dict[id]
+  if(id===54)delete s.jia
+  for(const dict of [s.addedElements,s.paths,s.shield,s.guard,s.echo,s.watch,s.negative,s.markSources])if(dict)delete dict[id]
   if(s.echo||s.watch){
    for(const dict of [s.echo||{},s.watch||{}])for(const [by,target] of Object.entries(dict)){
     if(target!==id)continue
@@ -316,7 +320,13 @@ function action(s,type,id){
 }
 function entryEffect(s,p,j,by,id,entering=true){
  const t='t'+j,draw=()=>{if(s.deck.length)move(s,s.deck[0],'h'+j)}
- if(entering&&by===id&&id!==54&&CARDS[id].path==='虚无')for(const q of s.players)if(live(s,q,54)&&(s.jia||0)<4){s.mod[54]=(s.mod[54]||0)+1;s.jia=(s.jia||0)+1}
+ if(entering&&by===id&&id!==54&&CARDS[id].path==='虚无'&&(s.jia||0)<4&&s.players.some(q=>live(s,q,54))){
+  s.mod[54]=(s.mod[54]||0)+1
+  s.jia=(s.jia||0)+1
+  s.markSources??={}
+  ;(s.markSources[54]??=[]).push([54,1])
+  s.log.push(CARDS[id].name+'触发椒丘天赋 +1（'+s.jia+'/4）')
+ }
  if(id===1&&(s.deck.includes(37)||s.pile.includes(37))){
   move(s,1,'out');s.under=true;move(s,37,t);shuffle(s,s.deck);s.log.push('丹恒叠在饮月下方')
  }

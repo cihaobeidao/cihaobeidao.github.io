@@ -50,7 +50,7 @@ body[data-scene=play]{--bar-height:64px}
  .pile-top{padding-left:8px;gap:5px}
 }
 @media(max-width:760px){
- body[data-scene=play]{--bar-height:94px}
+ body[data-scene=play]{--bar-height:48px}
  .toolbar{flex-wrap:wrap;gap:5px;padding:6px 10px}
  .toolbar .piles{order:3;width:100%}
  .toolbar b{display:inline;font-size:16px}
@@ -94,38 +94,74 @@ body[data-scene=play]{--bar-height:64px}
 .mark-rule .mark-token{position:absolute;top:0;left:0;text-align:center;min-width:42px}
 .candidate .mark-details{justify-content:center}
 .candidate .mark-token{font-size:10px;padding:1px 3px}
-.god-row{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;margin:2px 0;line-height:1.2}
-.god-row strong{color:#f1cf90;font-size:13px;letter-spacing:1px;margin-right:5px}
-.god-row button{display:flex;align-items:center;justify-content:center;gap:4px;background:#111f35;border:1px solid #53607a;color:#f6e3c0;font-size:13px;padding:2px 7px 2px 2px;min-width:0;border-radius:4px;white-space:nowrap}
-.god-row button:hover,.god-row button:focus-visible{border-color:#ffdc8b;background:#273754}
-.god-row img{width:26px;height:26px;object-fit:cover;object-position:50% 22%;border-radius:2px}
-.god-row b{font:600 12px Arial;color:#d3dcf6}
-.god-row .lit{color:#92ffe3}
+.god-row{display:flex;align-items:stretch;justify-content:center;gap:clamp(4px,.46vw,11px);padding:3px 0;flex:none;min-width:0;line-height:1.15}
+.god-row strong{align-self:center;color:#efce99;font-size:13px;letter-spacing:.12em;flex:none;margin-right:5px}
+.god-row strong:before{content:"✦";margin-right:6px}
+.god-row button{position:relative;isolation:isolate;overflow:hidden;display:flex;align-items:center;justify-content:flex-end;padding:0 6px;min-width:0;flex:0 1 142px;height:clamp(43px,5.6vh,76px);background:#0b1629;border:1px solid color-mix(in srgb,var(--god-color) 47%,#132036);border-radius:4px 12px 4px 12px;color:#fff4dc;font-size:clamp(12px,.87vw,19px);font-weight:600;box-shadow:inset 0 -2px 0 #ffffff10}
+.god-art{display:block;position:relative;overflow:hidden}
+.god-art img{position:absolute;left:-22%;width:144%;max-width:none;top:45%;height:auto;transform:translateY(-23%)}
+.god-row .god-art{position:absolute;inset:0;z-index:-1;background:linear-gradient(110deg,var(--god-color),#112034)}
+.god-row .god-art img{width:116%;left:-25%}
+.god-row .god-art:after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 15%,#09122247 36%,#091329e6 74%),linear-gradient(0deg,#05112791,transparent 55%)}
+.god-row button span{margin-top:auto;padding-bottom:5px;text-shadow:0 1px 3px #030712,0 0 4px #030712;white-space:nowrap}
+.god-row button b{position:absolute;top:0;right:0;color:#ffe8b3;background:#081425df;font:700 13px/1.2 system-ui;padding:0 6px 1px;border-radius:0 0 0 9px}
+.god-row b.lit{background:#11685b;color:#adffed}
+.god-row button:hover,.god-row button:focus-visible{border-color:var(--god-color);box-shadow:0 0 10px color-mix(in srgb,var(--god-color) 40%,transparent);transform:translateY(-2px)}
+.seatTitle .resonance{display:inline-flex;align-items:center;gap:4px;vertical-align:middle}
+.resonance .god-art{border-radius:50%;width:1.55em;height:1.55em;box-shadow:0 0 0 1px currentColor}
+.round-badge{display:inline-flex;align-items:center;gap:10px;color:#ffda97;font-weight:bold;letter-spacing:.08em;white-space:nowrap;padding:4px 19px;border-block:1px solid #fad49573;background:linear-gradient(90deg,transparent,#bc87323b 23% 77%,transparent)}
+.round-badge:before,.round-badge:after{content:'✦';font-size:.72em}
+.round-badge b{font:700 clamp(16px,2.25vh,26px)/1.15 "Microsoft YaHei UI";color:inherit}
+.round-badge.last{color:#ff7774;border-color:#ff615f;background:linear-gradient(90deg,transparent,#8e263d99 20% 80%,transparent)}
+.round-badge.bonus{color:#8cedff;border-color:#7bdbf8aa}
+.arena .banner .round-badge small,.round-badge small{font:600 13px/1.1 system-ui;margin:0;color:inherit;letter-spacing:0}
+.round-badge.announcing{animation:round-in .8s var(--announce-delay,0ms) ease-out}
+@keyframes round-in{0%{opacity:.4;transform:scale(.91)}28%{opacity:1;transform:scale(1.14);text-shadow:0 0 16px currentColor}100%{transform:none}}
+@media(prefers-reduced-motion:reduce){.round-badge.announcing{animation:none}}
+.team .slot.pending-exit img{filter:grayscale(1);opacity:.45}
+.team .pending-exit small{background:#732533;color:#fff;bottom:35%;font:600 13px/1.7 system-ui}
 .god-detail{display:flex;align-items:center;gap:18px}
 .god-detail img{width:min(36%,240px)}
 #desk .god-row{margin:8px auto}
-@media(max-width:1250px){.god-row.dense img{display:none}.god-row.dense button{padding:6px 5px}}
-@media(max-width:960px){
- .god-row img{display:none}
- .god-row button,.god-row.dense button{padding:6px 5px;font-size:12px}
- .god-row{gap:4px}
+@media(min-width:951px){
+ .arena .banner:has(.round-badge){display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+ .arena .banner:has(.round-badge)>:last-child{justify-self:end}
+}
+@media(max-width:1150px){
+ .god-row strong{display:none}
+ .god-row button{font-size:12px;padding-inline:3px}
+}
+@media(max-width:950px){
+ .god-row strong{display:none}
+ .god-row,.draft .god-row{display:flex;flex-wrap:wrap;gap:4px}
+ .god-row button{height:46px;border-radius:3px 8px;flex:0 1 calc(20% - 4px)}
+ .god-row:has(>button:nth-of-type(6)):not(:has(>button:nth-of-type(9))) button{flex-basis:calc(25% - 4px)}
+ .god-row button span{padding-bottom:3px}
+ .round-badge{padding:4px 10px;gap:5px}
+ .round-badge:before,.round-badge:after{display:none}
+ .round-badge b{font-size:15px}
+ .arena .banner .round-badge small{font-size:11px}
 }
 @media(max-width:680px){
- .god-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
- .god-row strong{font-size:12px;margin:0;text-align:center}
- .god-row button,.god-row.dense button{min-height:32px;padding:2px;gap:2px}
- .god-row button span{white-space:normal;line-height:1.07}
- .god-row button b{flex-shrink:0}
- .god-row b{font-size:11px}
+ .god-row button{height:51px;font-size:11px}
+ .god-row .god-art img{left:-16%;width:126%}
+ .god-row .god-art:after{background:linear-gradient(0deg,#060c1afc,transparent 73%)}
+ .god-row button b{font-size:11px;padding:1px 4px}
  .god-detail{flex-direction:column;gap:6px}
  .god-detail img{width:48%}
+ .seatTitle .resonance .god-art{display:none}
+ .banner:has(.round-badge){gap:4px}
+ .banner:has(.round-badge) h2{font-size:16px}
 }
-@media(max-width:365px){.god-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:375px){
+ .god-row button{flex-basis:calc(25% - 4px)}
+ .arena .banner .round-badge small{display:none}
+}
 @media(min-width:951px){
  .arena:has(.god-row){gap:min(6px,.72vh)}
  .arena:has(.god-row) .hand{padding:9px 0 4px}
  .arena.count4:has(.god-row) .seat{padding-block:3px}
- .arena.count4:has(.god-row) .seatTitle{width:158px;line-height:1.14}
+ .arena.count4:has(.god-row) .seatTitle{width:100%;line-height:1.14}
  .arena.count4:has(.god-row) .seatTitle h3{font-size:13px;margin-right:3px}
  .arena.count4:has(.god-row) .resonance{padding:1px 3px;font-size:11px}
 }

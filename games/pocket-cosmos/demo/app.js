@@ -70,7 +70,7 @@ function render(){
  }
  if(q==='end')actions=btn('history','导出记录')+btn('restart','按原种子重开')+btn('new','新对局',true,'gold')
  $('desk').innerHTML=(s.packs?'<div class="packnote">'+btn('roster','本局 '+poolFor(s.packs).length+' 张')+' <small>'+packNames(s.packs)+'</small></div>':'')+godRow(s,p,true)+'<div class="seats">'+seats+'</div><section class="panel"><div class="row"><h3>'+seat(focusSeat)+'编队　<em>'+view.team.length+' / '+capacity(s,view)+'</em></h3><div>'+ (view.god?btn('pick','✧ '+nameOf(view.god),true,'',view.god):s.gods?'尚未认领':'未启用星神')+'</div></div><div class="stack slots">'+view.team.map(id=>'<button class="unit" data-act="pick" data-value="'+id+'"><img src="'+card(id).image+'" alt="'+nameOf(id)+'">'+markBadge(s,id)+'<b>'+results[focusSeat].values[id]+'</b><span>'+nameOf(id)+(bond(s,view,id)?' · 连携':'')+'</span></button>').join('')+Array.from({length:Math.max(0,capacity(s,view)-view.team.length)},(_,i)=>'<div class="slot">'+(i+view.team.length+1)+'</div>').join('')+'</div><small>'+(view.god?'<em>共鸣 +'+results[focusSeat].resonance+' / 6</em>　'+esc(card(view.god).skills[0].slice(3))+'　达到 +4 时寻访五选一，只剩一人行动时固定二选一。':'基础上限 '+baseCapacity(s)+' 人')+'</small>'+bonds.map(([i])=>bond(s,view,i)).filter(Boolean).map(label=>'<small><em>连携</em>　'+label+'</small>').join('')+(view.team.some(id=>trailblazers.includes(id)&&!s.off[id])?'<small><em>同行</em>　'+(together(s,view)?'已集齐':('丹恒 ＋ 三月七 ＋ 姬子或瓦尔特 ＋ 另一名指定阵营队员'))+'</small>':'')+'</section>'+
- '<section class="panel"><div class="row"><h2><em>'+seat(s.turn)+'</em> · '+(q==='end'?'终局':q==='draft'?'起手调度':s.extra?'额外回合':'第 '+(p.round+1)+' / '+s.limit+' 回合')+'</h2>'+Piles.bar(s,true)+'</div><div class="phase">'+prompts[q]+'</div>'+
+ '<section class="panel"><div class="row"><h2><em>'+seat(s.turn)+'</em> · '+(q==='end'?'终局':q==='draft'?'起手调度':roundBadge(s))+'</h2>'+Piles.bar(s,true)+'</div><div class="phase">'+prompts[q]+'</div>'+
  '<div class="stack">'+((q==='recruit'?s.deck.slice(0,searchSize(s)):p.hand).map(id=>face(id)).join('')||'<p>手牌已用完。</p>')+'</div><div class="flex" style="margin-top:10px">'+actions+'</div></section>'+
  '<div class="row"><small>同机测试　/　种子 '+s.seed+'　/　行动 '+s.step+'</small><small>'+esc(s.log.at(-1))+'</small></div>'
  bindDeskDrag()
@@ -85,7 +85,7 @@ function openPanel(title,body){
 const packSelection=()=>Array.from(modal.querySelectorAll('.packtile input:checked:not(:disabled)'),e=>+e.value)
 function packPanel(){
  const tile=(pack,i)=>'<label class="packtile"><img src="'+card(pack.ids[0]).image+'" alt=""><div><b>'+pack.key+'　'+pack.name+'</b> <em>'+pack.ids.length+' 张</em><small>'+pack.hook+'　✦ '+pack.gods.map(nameOf).join('、')+'</small><span>'+pack.ids.map(nameOf).join('、')+'</span></div><input type="checkbox" value="'+i+'" '+(!i?'disabled checked':'')+'></label>'
- openPanel('阵营组局 · 试行','<div class="packbar"><select id="pn" aria-label="玩家人数">'+options([2,3,4].map(n=>[n,n+' 人 · 选 '+(n+1)+' 包']),s.n)+'</select><label>种子 <input type="number" id="ps" min="0" max="4294967295" value="'+s.seed+'"></label><button id="roll">重新随机</button><label><input type="checkbox" id="pg" '+(s.gods?'checked':'')+'> 星神共鸣</label></div><p>列车与空间站常驻。可直接勾选或取消下方卡包。星神随卡包公开，每人可花一个行动认领一位，不能更换。共鸣达到 +4 时寻访五选一，只剩一人行动时固定二选一。双人和三人 8 回合，四人 7 回合。</p>'+tile(PACKS[0],0)+'<div id="packgrid">'+PACKS.map((p,i)=>i?tile(p,i):'').join('')+'</div><div class="row packfoot"><div id="packcount"></div>'+btn('launchPacks','洗牌开局',true,'gold')+'</div>')
+ openPanel('阵营组局 · 试行','<div class="packbar"><select id="pn" aria-label="玩家人数">'+options([2,3,4].map(n=>[n,n+' 人 · 选 '+(n+1)+' 包']),s.n)+'</select><label>种子 <input type="number" id="ps" min="0" max="4294967295" value="'+s.seed+'"></label><button id="roll">重新随机</button><label><input type="checkbox" id="pg" '+(s.gods?'checked':'')+'> 星神共鸣</label></div><p>列车与空间站常驻。可直接勾选或取消下方卡包。星神随卡包公开，每人可花一个行动认领一位，不能更换。共鸣达到 +4 时寻访五选一，只剩一人行动时固定二选一。双人和三人 8 回合，四人 7 回合，开启星神后每人多一回合。</p>'+tile(PACKS[0],0)+'<div id="packgrid">'+PACKS.map((p,i)=>i?tile(p,i):'').join('')+'</div><div class="row packfoot"><div id="packcount"></div>'+btn('launchPacks','洗牌开局',true,'gold')+'</div>')
  const update=()=>{
   const keys=packSelection(),missing=+$('pn').value+1-keys.length
   const ok=$('ps').value!==''&&$('ps').checkValidity()
@@ -159,7 +159,7 @@ document.addEventListener('click',e=>{
   const keys=packSelection(),game=setup(+$('pn').value,+$('ps').value,'draw',$('pg').checked,undefined,keys)
   modal.close();focusSeat=0;chosen=game.players[0].hand[0];return change(()=>{s=game})
  }
- if(a==='new')return openPanel('新对局 · 全牌池','<div id="opts">'+btn('packs','试用阵营组局',true,'jade')+'<label>玩家人数<select id="num">'+options([2,3,4].map(n=>[n,n+' 人']),s.n)+'</select></label><small>双人和三人 8 回合 · 四人 7 回合 · 默认寻访四选一</small><label>起手方式<select id="mode">'+options([['draw','随机 · 5 张调度一次'],['preset','教学 · 原版四组'],['test','扩展 · 新牌试组']],'draw')+'</select></label><label>随机种子<input id="seed" type="number" value="'+(Date.now()%1000000)+'"></label><label><input id="god" style="display:inline;width:auto" type="checkbox" checked> 启用星神共鸣（公开认领）</label>'+btn('start','开始对局',true,'gold')+'</div>')
+ if(a==='new')return openPanel('新对局 · 全牌池','<div id="opts">'+btn('packs','试用阵营组局',true,'jade')+'<label>玩家人数<select id="num">'+options([2,3,4].map(n=>[n,n+' 人']),s.n)+'</select></label><small>双人和三人 8 回合 · 四人 7 回合 · 开启星神每人多一回合</small><label>起手方式<select id="mode">'+options([['draw','随机 · 5 张调度一次'],['preset','教学 · 原版四组'],['test','扩展 · 新牌试组']],'draw')+'</select></label><label>随机种子<input id="seed" type="number" value="'+(Date.now()%1000000)+'"></label><label><input id="god" style="display:inline;width:auto" type="checkbox" checked> 启用星神共鸣（公开认领）</label>'+btn('start','开始对局',true,'gold')+'</div>')
  if(a==='fetch'||a==='skipSearch')return change(()=>{
   if(a==='fetch'){
    const x=+$('target').value
@@ -232,6 +232,11 @@ function deskAction(a,id=chosen){
    delete s.marked
   }else action(s,a,chosen)
   if(s.phase==='resolve'&&trailblazers.includes(played))s.searchBy=played
+  if(s.phase==='resolve'&&played===40){
+   const p=active(s)
+   s.log.push(p.topazUsed?'托帕检索本局已用，不能再次发动':'托帕检索 · 请在调试台结算，本局限一次')
+   p.topazUsed=true
+  }
   if(a==='finish')delete s.searchBy
  })
 }
