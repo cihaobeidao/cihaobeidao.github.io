@@ -1,4 +1,22 @@
 'use strict'
+// 两个桌面共用公开星神区，只按当前编队预览，不读取任何人的手牌。
+function godRow(s,p,desk=false){
+ if(!s.gods)return ''
+ const ids=availableGods(s)
+ const labels=desk?'data-act="offer" data-value':'data-op="offer" data-v'
+ const preview=s.phase==='action'&&!p.god&&!p.passes
+ const label=preview&&p===active(s)?'认领星神':s.phase==='draft'?'本局星神':'可选星神'
+ return '<div class="god-row'+(ids.length>8?' dense':'')+'"><strong>✦ '+label+'</strong>'+ids.map(id=>{
+  const c=CARDS[id],v=preview?resonance(s,{...p,god:id}):0
+  return '<button '+labels+'="'+id+'" title="'+c.name+' · '+c.skills[0]+'"><img src="'+c.image+'" alt=""><span>'+c.name+'</span>'+(v?'<b class="'+(v>=4?'lit':'')+'">+'+v+'</b>':'')+'</button>'
+ }).join('')+'</div>'
+}
+function godPrompt(s,p,id){
+ if(p.god)return '已认领'+CARDS[p.god].name+'，本局不能更换。'
+ if(s.phase==='draft')return '调度结束后，可在自己的回合花一个行动认领。'
+ const value=resonance(s,{...p,god:id})
+ return '当前编队共鸣 +'+value+'。共鸣随编队变化，达到 +4 后寻访五选一。只剩你行动时固定二选一。每人限领一位，不能更换。'
+}
 // Both tables and the reference page share labels, colors and rule text.
 const markTypes={'−3':'minus','+3':'plus','锁 5':'lock','盾':'shield','护':'guard','失':'mute','+风':'element','仿':'echo','记':'watch','叠':'under','连携':'bond'}
 const markRules=Object.fromEntries(RULES.split('\n').map(line=>line.split('　')).filter(([code])=>Object.hasOwn(markTypes,code)).map(([code,txt])=>[markTypes[code],txt]))
@@ -49,7 +67,7 @@ const Piles=(()=>{
   const n=state.deck.length,d=state.pile.length,top=state.pile[0],draft=state.phase==='draft'
   const badge=(label,count)=>'<span class="pile-label">'+label+'</span><strong>'+count+'</strong>'
   const content=draft?'待洗混':!top?'暂无弃牌':CARDS[top].name
-  const tip=n===0?'主牌堆已空':n<=4?'主牌堆仅剩 '+n+' 张，寻访时全部查看':'查看本局角色名单'
+  const tip=n===0?'主牌堆已空':state.phase==='action'?'主牌堆剩余 '+n+' 张，本回合寻访可看 '+Math.min(n,searchSize(state))+' 张':'查看本局角色名单'
   return '<div class="piles" role="group" aria-label="公共牌区">'+
    '<button class="pile-button stock-count'+(n<=4?' low':'')+'" '+(desk?'data-act="deckInfo"':'data-op="packs"')+' title="'+tip+'">'+symbol+badge('主牌堆',n)+'</button>'+
    '<button class="pile-button bin-count" '+(desk?'data-act':'data-op')+'="pile" title="查看弃牌堆，按从顶到底排列">'+badge('弃牌堆',d)+

@@ -9,8 +9,8 @@ const Duel=(()=>{
  const growth=[2,7,8,11,14,17,19,25,28,29,30,31,32,33,34,40,48,50,81,83,84,85,86,87,92,103,104,106,107,110,35,113,114]
  const attack=[5,9,15,21,23,112,36,38,51,52,54,80,82,84,93,97,91,102,105,109]
  const paths=[...new Set(main.map(i=>C[i].path))]
- function create(n,seed,packs,style=0,patron=0){
-  const s=setup(n,seed,'draw',!!patron,normalLimit(n),packs,Math.max(0,patron))
+ function create(n,seed,packs,style=0,gods=false){
+  const s=setup(n,seed,'draw',!!gods,normalLimit(n),packs)
   Object.assign(s,{paths:{},addedElements:{},guard:{},echo:{},watch:{},negative:{},shield:{},history:[],first:(seed>>>5)%n})
   s.players.forEach((p,k)=>{p.style=k===0?0:style||1+(k-1+seed)%3;p.title=['你','银羽','青岚','赤霄'][k]})
   return s
@@ -52,9 +52,14 @@ const Duel=(()=>{
   if(s.phase==='draft')return ['draft',mulligan(s,p)]
   const q={...p,team:t.concat(h).slice(0,capacity(s,p))}
   if(together(s,q))return ['pass']
+  if(s.gods&&!p.god){
+   const options=availableGods(s).map(god=>({god,actual:resonance(s,{...p,god}),expected:resonance(s,{...q,god})}))
+   const top=best(options,x=>x.expected*10+x.actual)
+   if(top?.expected&&(top.actual>=4||p.round>=2&&top.expected===6||p.round>=s.limit-1))return ['claim',top.god]
+  }
   const choices=[['pass',0,1]],other=s.players.filter(x=>!x.passes&&x!==p)
   const first=s.pile[0],now=worth(s,p)
-  if(other.length&&s.deck.length)choices.push(['draw',0,p.style===1?4.5:3.3])
+  if(canSearch(s))choices.push(['draw',0,p.style===1?4.5:3.3])
   if(first){
    const opts=[...t,...h].filter(i=>!hard(i)&&(t.length<capacity(s,p)||t.includes(i)))
    const delta=opts.map(i=>worth(s,p,[...without(t,i),first],without(h,i))-now)
@@ -425,10 +430,11 @@ const Duel=(()=>{
     resolve(k,id,id,startTeam[k])
    }else if(type==='draw'){
     const batch=s.deck.slice(0,searchSize(s))
-    const x=chooseFor('hand',k,'寻访 · 选一张加入手牌',batch,i=>worth(s,p,p.team,[...p.hand,i]))
-    action(s,'recruit',x);say((batch.length===5?'共鸣 · 五选一 · ':'')+(k===human?'寻访'+name(x):'寻访一张牌'));drop()
+    const x=chooseFor('hand',k,searchLabel(s)+' · 选一张加入手牌',batch,i=>worth(s,p,p.team,[...p.hand,i]))
+    action(s,'recruit',x);say((soloSearch(s)&&batch.length===2?'二选一 · ':batch.length===5?'共鸣 · 五选一 · ':'')+(k===human?'寻访'+name(x):'寻访一张牌'));drop()
    }else if(type==='take'){say('接应'+name(start.pile[0]));drop()}
    else if(type==='pass')say('跳过，手牌补入空位')
+   else if(type==='claim')say('认领星神 · '+name(id))
    fit()
    if(!s.extra&&p.round+1>=s.limit&&!p.passes)order()
    action(s,'finish')

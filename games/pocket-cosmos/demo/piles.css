@@ -94,4 +94,44 @@ body[data-scene=play]{--bar-height:64px}
 .mark-rule .mark-token{position:absolute;top:0;left:0;text-align:center;min-width:42px}
 .candidate .mark-details{justify-content:center}
 .candidate .mark-token{font-size:10px;padding:1px 3px}
+.god-row{display:flex;align-items:center;justify-content:center;gap:5px;flex-wrap:wrap;margin:2px 0;line-height:1.2}
+.god-row strong{color:#f1cf90;font-size:13px;letter-spacing:1px;margin-right:5px}
+.god-row button{display:flex;align-items:center;justify-content:center;gap:4px;background:#111f35;border:1px solid #53607a;color:#f6e3c0;font-size:13px;padding:2px 7px 2px 2px;min-width:0;border-radius:4px;white-space:nowrap}
+.god-row button:hover,.god-row button:focus-visible{border-color:#ffdc8b;background:#273754}
+.god-row img{width:26px;height:26px;object-fit:cover;object-position:50% 22%;border-radius:2px}
+.god-row b{font:600 12px Arial;color:#d3dcf6}
+.god-row .lit{color:#92ffe3}
+.god-detail{display:flex;align-items:center;gap:18px}
+.god-detail img{width:min(36%,240px)}
+#desk .god-row{margin:8px auto}
+@media(max-width:1250px){.god-row.dense img{display:none}.god-row.dense button{padding:6px 5px}}
+@media(max-width:960px){
+ .god-row img{display:none}
+ .god-row button,.god-row.dense button{padding:6px 5px;font-size:12px}
+ .god-row{gap:4px}
+}
+@media(max-width:680px){
+ .god-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+ .god-row strong{font-size:12px;margin:0;text-align:center}
+ .god-row button,.god-row.dense button{min-height:32px;padding:2px;gap:2px}
+ .god-row button span{white-space:normal;line-height:1.07}
+ .god-row button b{flex-shrink:0}
+ .god-row b{font-size:11px}
+ .god-detail{flex-direction:column;gap:6px}
+ .god-detail img{width:48%}
+}
+@media(max-width:365px){.god-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:951px){
+ .arena:has(.god-row){gap:min(6px,.72vh)}
+ .arena:has(.god-row) .hand{padding:9px 0 4px}
+ .arena.count4:has(.god-row) .seat{padding-block:3px}
+ .arena.count4:has(.god-row) .seatTitle{width:158px;line-height:1.14}
+ .arena.count4:has(.god-row) .seatTitle h3{font-size:13px;margin-right:3px}
+ .arena.count4:has(.god-row) .resonance{padding:1px 3px;font-size:11px}
+}
+@media(min-width:951px) and (max-height:830px){
+ .arena:has(.god-row) .god-row{margin:0}
+ .arena.count4:has(.god-row) .handcard{width:12.5vh}
+ .arena.count4:has(.god-row) .seatTitle strong{font-size:22px}
+}
 @media(max-width:700px),(max-height:740px){.piece span.mark-stack,.unit span.mark-stack{bottom:17px;gap:1px;left:1px}.mark-stack .mark-token{font-size:9px;padding:0 2px}}

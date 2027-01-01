@@ -17,25 +17,17 @@ function shuffle(s,arr){
  return arr
 }
 const normalLimit=n=>n===4?7:8
-function setup(n=2,seed=4801,mode='preset',gods=true,limit=normalLimit(n),packs=null,preferred=0){
+function setup(n=2,seed=4801,mode='preset',gods=true,limit=normalLimit(n),packs=null){
  if(packs&&(mode!=='draw'||packs.length!==n+1||new Set(packs).size!==n+1||packs.some(k=>!Number.isInteger(k)||k<1||k>8)))throw Error('请按人数选包')
  const roster=packs?poolFor(packs):main
  const s={n,seed,limit,packs,rand:seed,mode,gods,players:[],stock:[...supplyIds],pile:[],out:[],turn:0,step:1,extra:false,again:false,mod:{},lock:{},off:{},log:[],phase:mode==='draw'?'draft':'action'}
  // Keep the deck and starting hands identical for comparisons with the same seed.
- let pantheon=shuffle(s,list(68,77))
- if(gods){
-  if(packs){
-   const allowed=godsFor(packs)
-   pantheon=pantheon.filter(id=>allowed.includes(id))
-  }
-  if(pantheon.length<n||preferred&&!pantheon.includes(preferred))throw Error('星神不在本局卡包内')
-  if(preferred)pantheon=[preferred,...pantheon.filter(id=>id!==preferred)]
-  s.log.push('星神共鸣 · '+pantheon.slice(0,n).map(i=>CARDS[i].name).join('、'))
- }
+ shuffle(s,list(68,77)) // 保留原种子的发牌顺序
+ if(gods)s.log.push('公开星神 · '+availableGods(s).map(i=>CARDS[i].name).join('、'))
  const sets=[[78,79,80,81],[86,87,88,94],[99,100,101,102],[115,116,117,118]]
  for(let i=0;i<n;i++){
   const hand=mode==='preset'?main.filter(id=>CARDS[id].group===i+1):mode==='test'?sets[i]:[]
-  s.players.push({seat:i,hand,team:[],god:gods?pantheon[i]:0,passes:false,round:0,bonus:0})
+  s.players.push({seat:i,hand,team:[],god:0,passes:false,round:0,bonus:0})
  }
  s.deck=shuffle(s,roster.filter(id=>!s.players.some(p=>p.hand.includes(id))))
  if(mode==='draw'){
@@ -47,6 +39,7 @@ function setup(n=2,seed=4801,mode='preset',gods=true,limit=normalLimit(n),packs=
  return s
 }
 const active=s=>s.players[s.turn]
+const availableGods=s=>s.gods?(s.packs?godsFor(s.packs):list(68,77)).filter(i=>!s.players.some(p=>p.god===i)):[]
 const live=(s,p,id)=>p.team.includes(id)&&!s.off[id]
 function baseCapacity(s){return s.n===4?7:8}
 const capacity=(s,p)=>baseCapacity(s)+Number(live(s,p,4))
@@ -124,7 +117,16 @@ function resonance(s,p){
   default:return 0
  }
 }
-const searchSize=(s,p=active(s))=>resonance(s,p)>=4?5:4
+const soloSearch=s=>s.players.filter(q=>!q.passes).length===1
+const searchSize=(s,p=active(s))=>soloSearch(s)?2:resonance(s,p)>=4?5:4
+const canSearch=s=>s.deck.length>0&&(s.limit!==12||!soloSearch(s))
+function searchLabel(s,p=active(s),compact=false){
+ const size=searchSize(s,p)
+ if(s.deck.length===1)return '寻访 · 仅剩一张'
+ if(size===2)return '寻访 · 二选一'
+ if(s.deck.length<size&&s.deck.length)return '寻访 · 看 '+s.deck.length+' 张'
+ return size===5?'寻访 · 五选一':compact?'寻访':'寻访 · 四选一'
+}
 const doubleBloom=(s,p)=>live(s,p,46)&&p.team.includes(104)
 // Pair indicators show available partners, not a second scoring effect.
 const bonds=[
@@ -295,9 +297,15 @@ function action(s,type,id){
   next();return
  }
  require(s.phase==='action')
+ if(type==='claim'){
+  require(!p.passes&&!p.god&&availableGods(s).includes(id),'无法认领这位星神')
+  p.god=id
+  log('认领星神 '+CARDS[id].name)
+  s.phase='resolve';return
+ }
  if(type==='pass'){pass();s.phase='resolve';return}
  if(type==='draw'||type==='take'){
-  if(type==='draw'){require(s.deck.length&&s.players.filter(x=>!x.passes).length>1);if(s.limit!==12){s.phase='recruit';return}draw();log('摸一张，待弃置')}
+  if(type==='draw'){require(canSearch(s));if(s.limit!==12){s.phase='recruit';return}draw();log('摸一张，待弃置')}
   else{require(s.pile.length);log('接收 '+CARDS[s.pile[0]].name);move(s,s.pile[0],t)}
   s.phase='discard';return
  }

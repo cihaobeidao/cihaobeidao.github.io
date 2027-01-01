@@ -64,7 +64,6 @@ function configure(reset=false){
  const {n,style,pool}=config
  const packs=pool==='packs'?randomPacks(n,config.seed):null
  const gods=godsFor(packs)
- if(config.patron>0&&!gods.includes(config.patron))config.patron=-1
  const group=(label,key,values)=>'<div class="option"><h3>'+label+'</h3><div class="row">'+values.map(([v,title])=>button(key,title,config[key]===v?'chosen':'',v)).join('')+'</div></div>'
  root.innerHTML=`<section class="setup glass">
  <div class="flex">${heading('人机对战','MATCH SETUP')}${circle('home','返回主界面','close')}</div>
@@ -73,7 +72,7 @@ function configure(reset=false){
  ${group('电脑打法','style',styles.map((v,i)=>[i,v]))}
  ${group('组牌方式','pool',[['packs','阵营组局'],['all','全部 96 张']])}
  <div class="roster">${packs?'<div class="flex"><small>本局 '+poolFor(packs).length+' 张主牌</small>'+button('reroll','↻　换一组','link')+'</div>'+packNames(packs):'全部主牌共同洗混，所有阵营均可登场。'}</div>
- ${button('pantheon',icon('star')+'星神共鸣 <b>'+(config.patron>0?cn(config.patron):config.patron?'随机':'关闭')+'</b><small>'+gods.length+' 位可选　›</small>','patron-setting')}
+ ${button('pantheon',icon('star')+'星神共鸣 <b>'+(config.patron?'公开认领':'关闭')+'</b><small>'+gods.length+' 位可选　›</small>','patron-setting')}
  <div class="flex"><p>起手 5 张 · 调度一次 · 随机先手</p>${button('start','开始对战 '+icon('arrow'),'primary')}</div>
  </section>`
 }
@@ -87,13 +86,18 @@ let previous=null
 function choosePatron(){
  const packs=config.pool==='packs'?randomPacks(config.n,config.seed):null
  const source=i=>(packs?[0,...packs]:PACKS.map((_,k)=>k)).map(k=>PACKS[k]).filter(p=>p.gods.includes(i)).map(p=>p.key+' '+p.name).join(' / ')
- const pick=(id,label,cls='')=>button('patron',label,cls+((config.patron||0)===id?' chosen':''),id)
- show('星神共鸣','<div class="row">'+pick(0,'关闭星神')+pick(-1,'随机分配')+'</div><p>每人一位，互不重复。可点选自己的星神，电脑从剩余星神中随机领取。共鸣达到 +4 时，寻访五选一。</p><div class="patron-list">'+
- godsFor(packs).map(i=>pick(i,art(i,true)+'<span><b>'+cn(i)+' · '+C[i].path+'</b><small>'+source(i)+'</small>'+C[i].skills[0].slice(3)+'</span>','patron-card')).join('')+'</div>','wide')
+ const pick=(id,label)=>button('patron',label,!!config.patron===!!id?'chosen':'',id)
+ show('星神共鸣','<div class="row">'+pick(0,'关闭星神')+pick(1,'公开认领')+'</div><p>下列星神开局全部亮出。花一个行动认领一位，先到先得，本局不能更换。也可以不领。共鸣达到 +4 时，寻访五选一。只剩一人行动时固定二选一。</p><div class="patron-list">'+
+ godsFor(packs).map(i=>'<div class="patron-card">'+art(i,true)+'<span><b>'+cn(i)+' · '+C[i].path+'</b><small>'+source(i)+'</small>'+C[i].skills[0].slice(3)+'</span></div>').join('')+'</div>','wide')
+}
+function offerGod(id){
+ const p=s.players[0]
+ const can=s.turn===0&&!job&&s.phase==='action'&&!p.god&&!p.passes&&availableGods(s).includes(id)
+ show(cn(id)+' · '+C[id].path,'<div class="patron-info">'+art(id)+'<div><p>'+C[id].skills[0]+'</p><p>'+godPrompt(s,p,id)+'</p>'+(can?button('claim','认领 · 消耗 1 次行动','primary',id):'')+'</div></div>')
 }
 function showPatron(k){
  const q=view.players[k],i=q.god,points=resonance(view,q)
- show(q.title+' · '+cn(i),' <div class="patron-info">'+art(i)+'<div><b>'+C[i].path+'　共鸣 +'+points+' / 6</b><p>'+C[i].skills[0].slice(3)+'</p><p>当前寻访'+(points>=4?'五选一':'四选一，达到 +4 后五选一')+'。共鸣已计入编队总战力，随场面变化。</p></div></div>')
+ show(q.title+' · '+cn(i),' <div class="patron-info">'+art(i)+'<div><b>'+C[i].path+'　共鸣 +'+points+' / 6</b><p>'+C[i].skills[0].slice(3)+'</p><p>'+(q.passes?'已跳过':searchLabel(view,q))+'。只剩一人行动时固定二选一。共鸣已计入编队总战力，随场面变化。</p></div></div>')
 }
 function preview(i){
  previous=popup.open?{html:popup.innerHTML,cls:popup.className,scroll:popup.scrollTop,query:popup.querySelector(".discard-query")?.value}:null
@@ -111,7 +115,7 @@ function listCards(){
 }
 function rules(){
  const blocks=RULES.split('## ').slice(1).map(b=>{const [t,...lines]=b.trim().split('\n');return '<details><summary>'+t+'</summary>'+lines.filter(Boolean).map(l=>ruleLine(l,escapeText)).join('')+'</details>'})
- show('游戏规则 · 1.4','<article><strong>收集队员，在终局取得最高战力，或集齐同行阵容直接获胜。</strong><p>起手 5 张，可一次换掉任意数量的牌，也可以全部保留。所有人补足 5 张后，将换出的牌混洗组成公共弃牌堆。每回合选择入场、寻访、接应或跳过。只有从手牌打出才发动战技。跳过会让手牌补满空位，并结束你在本局的行动。</p><p>拖手牌到自己的编队可入场。拖主牌堆到手牌可寻访，拖弃牌堆顶到自己的编队可接应。拖出高亮区松开或按 Esc 取消。</p><p>角色修订版新增独立的衣匠。「连携」提示两名搭档在场，实际收益仍按卡面时机结算。</p><p>开局可选一位随卡包入选的星神。共鸣达到 +4 时寻访五选一。轮抽仅供实体桌或 TTS 手动结算。</p>'+blocks.splice(5,1).join('')+blocks.join('')+'</article>')
+ show('游戏规则 · 1.4','<article><strong>收集队员，在终局取得最高战力，或集齐同行阵容直接获胜。</strong><p>起手 5 张，可一次换掉任意数量的牌，也可以全部保留。所有人补足 5 张后，将换出的牌混洗组成公共弃牌堆。每回合选择入场、寻访、接应、认领星神或跳过。只有从手牌打出才发动战技。跳过会让手牌补满空位，并结束你在本局的行动。</p><p>拖手牌到自己的编队可入场。拖主牌堆到手牌可寻访，拖弃牌堆顶到自己的编队可接应。拖出高亮区松开或按 Esc 取消。</p><p>角色修订版新增独立的衣匠。「连携」提示两名搭档在场，实际收益仍按卡面时机结算。</p><p>启用星神时，开局公开本局全部星神。每人可花一次行动认领一位，不能更换。寻访通常四选一，共鸣达到 +4 时五选一。只剩你行动时固定二选一，不足时全看，仍需弃一张。轮抽仅供实体桌或 TTS 手动结算。</p>'+blocks.splice(5,1).join('')+blocks.join('')+'</article>')
 }
 function save(){
  saved={s,job,marked,selected,config}
@@ -126,7 +130,7 @@ function start(){
 function resume(){
  switchTo('play');({s,job,marked,selected}=saved);config=saved.config||config;lastMove=s.step
  if(s.phase==='draft'&&!s.mulligans){
-  s=Duel.create(s.n,s.seed,s.packs,config.style,s.gods?s.players[0].god:0)
+  s=Duel.create(s.n,s.seed,s.packs,config.style,s.gods)
   job=null;marked=[];selected=s.players[0].hand[0]
   note('开局规则已更新，已按原种子重新发放 5 张起手牌')
  }
@@ -382,11 +386,11 @@ function render(){
  const draft=inDraft?`<div class="draft glass">
   <div class="draft-title">${heading('起手调度','INITIAL DRAW')}<div class="draft-status" aria-live="polite">待换出 <b><span id="discardCount">0</span> / 5</b></div></div>
   <p>可换任意张，也可全部保留。仅此一次，换后补至 5 张。${me.god?'<br>'+button('blessing','✦ '+cn(me.god),'resonance',0)+' '+C[me.god].skills[0]:''}</p>
-  <div class="hand">${hand}</div>
+  ${godRow(view,me)}<div class="hand">${hand}</div>
   <div class="flex"><button id="toggleAll" data-op="toggleAll">全部选中</button><small>点选或拖到弃牌堆，再点可取消</small>${button('draft','<span>全部保留</span> '+icon('arrow'),'primary')}</div>
  </div>`:''
- const actions=button('play',icon('sword')+'入场','primary','',!myTurn||!me.hand.includes(selected))+button('draw',icon('cards')+(searchSize(view,me)===5?'寻访 · 五选一':'寻访'),'', '',!myTurn||!s.deck.length||s.players.filter(p=>!p.passes).length<=1)+button('take','接应'+(s.pile.length?' · '+cn(s.pile[0]):''),'','',!myTurn||!s.pile.length)+button('pass','跳过','', '',!myTurn)
- const board='<div class="arena count'+s.n+'">'+banner+view.players.slice(1).map((p,i)=>seat(p,i+1)).join('')+'<div class="latest" aria-live="polite">'+last+hint+'</div>'+seat(me,0)+'<div class="hand">'+(hand||'<p>暂无手牌</p>')+'</div><div class="commands">'+actions+'</div></div>'
+ const actions=button('play',icon('sword')+'入场','primary','',!myTurn||!me.hand.includes(selected))+button('draw',icon('cards')+searchLabel(view,me,true),'', '',!myTurn||!canSearch(s))+button('take','接应'+(s.pile.length?' · '+cn(s.pile[0]):''),'','',!myTurn||!s.pile.length)+button('pass','跳过','', '',!myTurn)
+ const board='<div class="arena count'+s.n+'">'+banner+godRow(view,me)+view.players.slice(1).map((p,i)=>seat(p,i+1)).join('')+'<div class="latest" aria-live="polite">'+last+hint+'</div>'+seat(me,0)+'<div class="hand">'+(hand||'<p>暂无手牌</p>')+'</div><div class="commands">'+actions+'</div></div>'
  root.innerHTML=topbar()+'<div class="layout '+(inDraft?'initial':'battle')+'">'+(inDraft&&myTurn?draft:board)+side+'</div>'
  syncSelection()
  if(question)promptChoice()
@@ -466,6 +470,11 @@ document.addEventListener('click',async e=>{
  if(op==='setup')return configure(true)
  if(op==='pantheon')return choosePatron()
  if(op==='patron'){config.patron=i;popup.close();return configure()}
+ if(op==='offer')return offerGod(i)
+ if(op==='claim'){
+  if(s.turn!==0||job||s.phase!=='action'||s.players[0].god||!availableGods(s).includes(i))return
+  popup.close();return play(['claim',i])
+ }
  if(op==='blessing')return showPatron(i)
  if(op==='reroll')return configure(true)
  if(['pool','style','n'].includes(op)){config[op]=op==='pool'?v:i;return configure()}
@@ -473,13 +482,10 @@ document.addEventListener('click',async e=>{
  if(['start','replace'].includes(op))return start()
  if(op==='again'){
   config.seed=seed()
-  if(config.patron>0&&config.pool==='packs'&&!godsFor(randomPacks(config.n,config.seed)).includes(config.patron)){
-   configure();note('新卡包未包含上局星神，请重新选择');return
-  }
   return start()
  }
  if(op==='speed'){settings.speed=settings.speed===1?3:1;storeLocal(prefs,settings);el.innerHTML=icon('speed')+settings.speed+'×';return schedule()}
- if(op==='packs')return show('主牌堆剩余 '+view.deck.length+' 张','<p>本局全部主牌名单，含已发出和弃置的牌。下方顺序与抽牌顺序无关。</p><p>'+(view.packs?packNames(view.packs):'全部主牌')+'　·　种子 '+view.seed+'</p>'+(view.gods?'<p>星神共鸣　'+view.players.map(p=>p.title+' · '+cn(p.god)).join('　')+'</p>':'')+gallery(view.packs?poolFor(view.packs):main),'wide')
+ if(op==='packs')return show('主牌堆剩余 '+view.deck.length+' 张','<p>本局全部主牌名单，含已发出和弃置的牌。下方顺序与抽牌顺序无关。</p><p>'+(view.packs?packNames(view.packs):'全部主牌')+'　·　种子 '+view.seed+'</p>'+(view.gods?'<p>星神共鸣　'+view.players.map(p=>p.title+' · '+(p.god?cn(p.god):'未认领')).join('　')+'</p>':'')+gallery(view.packs?poolFor(view.packs):main),'wide')
  if(op==='pile')return show(Piles.title(view),Piles.panel(view),'pile-dialog')
  if(op==='log')return show('对局记录',s.history.slice().reverse().map(r=>{
   const replay=r.played?button('inspect',icon('eye')+cn(r.played),'review-card',r.played):''

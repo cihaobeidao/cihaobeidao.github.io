@@ -319,7 +319,7 @@ summary{cursor:pointer;padding:12px 0;color:var(--gold);font-size:18px;border-to
 .patron-setting small{margin-left:auto}
 .setup .roster{margin-bottom:9px}
 .patron-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,335px),1fr));gap:10px}
-.patron-card{white-space:normal;text-align:left;justify-content:flex-start;align-items:stretch;padding:0;overflow:hidden}
+.patron-card{display:flex;border:1px solid #354764;background:#101c30;border-radius:6px;gap:10px;white-space:normal;text-align:left;justify-content:flex-start;align-items:stretch;padding:0;overflow:hidden}
 .patron-card img{width:24%;object-fit:cover;object-position:50% 10%;max-height:166px;align-self:center}
 .patron-card span{padding:12px 10px 12px 2px;font-size:14px;line-height:1.55}
 .patron-card b,.patron-card small{display:block}
