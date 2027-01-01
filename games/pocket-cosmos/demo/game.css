@@ -251,4 +251,40 @@ summary{cursor:pointer;padding:12px 0;color:var(--gold);font-size:18px;border-to
  .arena{gap:6px}
  .arena .hand{padding:8px 0 4px}
 }
+/* The trajectory is relative to the table. Scrolling keeps both ends anchored. */
+.arena,.result{position:relative}
+.route-summary{font-weight:600;color:#edf4ff;text-shadow:0 1px 4px #030819}
+.skill-layer,.skill-route,.route-path{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
+.skill-layer{z-index:2;--head:29px;--ring:44px}
+.skill-route{color:var(--ray)}
+.route-path{stroke-linecap:round;animation:ray-fade var(--fade) var(--hit) forwards}
+.route-path path{fill:none;stroke-dasharray:1 1;stroke-dashoffset:1;animation:ray-draw var(--fly) var(--start) linear forwards}
+.route-path .ray-edge{stroke:#070f22c9;stroke-width:10px}
+.route-path .ray-colour{stroke:var(--ray);stroke-width:6px}
+.route-path .ray-core{stroke:#fffde9;stroke-width:2px}
+.skill-route i{position:absolute;display:block}
+.ray-head{top:0;left:0;width:var(--head);height:calc(var(--head)*.8);offset-rotate:auto;offset-anchor:80% 50%;filter:drop-shadow(0 0 4px var(--ray));animation:ray-travel var(--fly) linear var(--start) both}
+.ray-head:before,.ray-head:after{content:"";position:absolute;inset:0;background:var(--ray);clip-path:polygon(0 0,100% 50%,0 100%,25% 50%)}
+.ray-head:after{inset:22% 15% 22% 18%;background:white}
+.ray-origin,.ray-hit{width:var(--ring);height:var(--ring);border-radius:50%;transform:translate(-50%,-50%);background:radial-gradient(#fff 5%,var(--ray) 20%,transparent 70%);box-shadow:inset 0 0 7px var(--ray),0 0 12px var(--ray);border:2px solid currentColor;animation:ray-burst var(--fly) ease-out var(--start) both}
+.ray-hit{animation-delay:var(--hit);animation-duration:var(--fade)}
+.target-pulse{inset:0;border-radius:inherit;border:3px solid currentColor;box-shadow:inset 0 0 22px currentColor;animation-name:target-hit;z-index:1}
+.pulse-harm{color:#ff796c}.pulse-gain{color:#50f3c7}.pulse-ward{color:#76cbff}.pulse-other{color:#ffd784}
+.impact.other{color:#ffecbc;background:#503b13ed}
+.departing{position:absolute;display:grid;place-items:center;border-radius:6px;overflow:hidden;background:#121d32;box-shadow:0 0 0 1px #ffd784}
+.departing img{position:absolute;width:100%;height:100%;object-fit:cover;object-position:50% 12%}
+.departing small{position:absolute;bottom:0;color:#fff;background:#091326ed;width:100%;text-align:center;font-size:11px}
+@keyframes ray-draw{to{stroke-dashoffset:0}}
+@keyframes ray-fade{0%,20%{opacity:1}100%{opacity:0}}
+@keyframes ray-travel{0%{offset-distance:0;opacity:0}10%{opacity:1}95%{opacity:1}100%{offset-distance:100%;opacity:0}}
+@keyframes ray-burst{0%{opacity:0;transform:translate(-50%,-50%) scale(.25)}20%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.45)}}
+@keyframes target-hit{0%{opacity:0}15%,45%{opacity:1}100%{opacity:0}}
+@media(max-width:700px){
+ .skill-layer{--head:18px;--ring:24px}
+ .route-path .ray-edge{stroke-width:6px}
+ .route-path .ray-colour{stroke-width:4px}
+ .route-path .ray-core{stroke-width:1.5px}
+ .target-pulse{border-width:2px}
+ .latest{font-size:13px}
+}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}

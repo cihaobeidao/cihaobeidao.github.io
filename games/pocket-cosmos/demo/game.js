@@ -120,16 +120,18 @@ function resume(){
  }
  update()
 }
+let animationUntil=0
 function schedule(){
  clearTimeout(timer)
  if(scene!=='play'||popup.open||question||s.phase==='end'||s.turn===0)return
  timer=setTimeout(()=>{
   if(document.hidden){schedule();return}
   play(Duel.decide(s))
- },s.phase==='draft'?60:settings.speed===1?1050:300)
+ },Math.max(settings.speed===1?1050:300,animationUntil-performance.now()))
 }
 function play(cmd){job={cmd,answers:[]};update()}
 function update(){
+ animationUntil=0
  const before=s,cmd=job?.cmd
  question=null;view=s
  if(job){
@@ -146,8 +148,8 @@ function update(){
  if(!job)view=s
  if(!selected||!view.players[0].hand.includes(selected))selected=view.players[0].hand[0]||view.players[0].team.at(-1)
  save()
- if(s.phase==='end'&&!job){results();return}
- render()
+ if(s.phase==='end'&&!job)results()
+ else render()
  if(cmd&&!job&&cmd[0]!=='draft')showEffects(before,s,cmd)
  schedule()
 }
@@ -208,7 +210,7 @@ function seat(q,k,winner=false){
   const marks=bond(view,q,i)?'连携':''
   return button('zoom',art(i)+markBadge(view,i)+'<b>'+sc.values[i]+'</b><span>'+cn(i)+'</span>'+(marks?'<u>'+marks+'</u>':''),'piece',i)
  }).join('')+Array.from({length:Math.max(0,cap-q.team.length)},()=>'<div class="slot">✧</div>').join('')
- return `<section class="seat ${own?'mine':''} ${winner?'winner':scene==='play'&&view.turn===k&&!q.passes?'playing':''}">
+ return `<section data-seat="${k}" class="seat ${own?'mine':''} ${winner?'winner':scene==='play'&&view.turn===k&&!q.passes?'playing':''}">
  <div class="seatTitle"><h3>${q.title}</h3><small>${winner?'✦ 获胜':q.passes?'已跳过':own?'我的编队':'电脑 · '+styles[q.style]}</small><strong>${sc.total}<small> 战力</small></strong>
  <small>手牌 ${q.hand.length}　编队 ${q.team.length}/${cap}</small></div>
  <div class="team" style="--cap:${Math.max(q.team.length,cap)}">${pieces}</div></section>`
@@ -245,20 +247,26 @@ function bindTableDrag(){
 }
 // Compare committed positions only: opening a choice or replaying its answers never fires an effect.
 function showEffects(before,after,cmd){
- if(matchMedia('(prefers-reduced-motion: reduce)').matches)return
  const source=cmd[0]==='play'?cmd[1]:0
+ const routes=source?after.history.at(-1)?.routes||[]:[]
+ if(routes.length)animationUntil=performance.now()+(settings.speed===3?480:1500)
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches
+ const board=root.querySelector('.arena,.result')
+ const cards=new Map([...board.querySelectorAll('.piece')].map(el=>[+el.dataset.v,el]))
  const skill=source&&C[source].skills.some(t=>t.startsWith('战技'))
  const quick=settings.speed===3
  const duration=quick?265:810
  const effects=new Map()
- function effect(id,cls,text=''){
-  const card=root.querySelector('.piece[data-v="'+id+'"]')
+ const entrants=[]
+ function effect(id,cls,text='',delay=0){
+  const card=cards.get(id)
   if(!card)return
   const el=document.createElement('i')
   el.className='card-fx '+cls
   el.setAttribute('aria-hidden','true')
   el.textContent=text
   el.style.setProperty('--fx-time',duration+'ms')
+  el.style.animationDelay=delay+'ms'
   card.append(el)
   el.addEventListener('animationend',()=>el.remove(),{once:true})
  }
@@ -267,12 +275,7 @@ function showEffects(before,after,cmd){
   const a=score(before,prev,false).values,b=score(after,p,false).values
   for(const id of p.team){
    const entered=!prev.team.includes(id)
-   if(entered){
-    effect(id,'arrival')
-    const el=root.querySelector('.piece[data-v="'+id+'"]')
-    el?.animate?.([{opacity:.58,transform:'translateY(7px) scale(.96)'},{opacity:1,transform:'none'}],{duration:quick?115:215,easing:'ease-out'})
-   }
-   if(id===source&&skill)effect(id,'cast')
+   if(entered)entrants.push(id)
    const delta=b[id]-(entered?C[id].power:a[id])
    const bits=[]
    let kind=delta<0?'harm':'gain'
@@ -293,8 +296,29 @@ function showEffects(before,after,cmd){
    if(bits.length)effects.set(id,[kind,bits.join(' ')])
   }
  }
- for(const [id,[kind,label]] of effects)effect(id,'impact '+kind,label)
- if(skill){
+ for(const {to,note} of routes){
+  if(!effects.has(to)&&note){
+   const tone=['保护','取消','抵消','代挡'].includes(note)?'ward':note==='离场'?'harm':'other'
+   effects.set(to,[tone,note])
+  }
+ }
+ const summary=board.querySelector('.latest .route-summary')
+ if(summary)summary.textContent=SkillFx.describe(routes,cn,effects)
+ if(reduced)return
+ const {hits,launches,end}=SkillFx.draw(board,before,routes,cards,effects,quick)
+ if(end)animationUntil=Math.max(animationUntil,performance.now()+end+50)
+ for(const id of entrants){
+  effect(id,'arrival')
+  cards.get(id)?.animate?.([{opacity:.58,transform:'translateY(7px) scale(.96)'},{opacity:1,transform:'none'}],{duration:quick?115:215,easing:'ease-out'})
+ }
+ if(skill&&!launches.has(source))effect(source,'cast')
+ for(const [id,start] of launches)effect(id,'cast','',Math.max(0,start-(quick?35:100)))
+ for(const [id,hit] of hits){
+  const kind=effects.get(id)?.[0]||'other'
+  effect(id,'target-pulse pulse-'+kind,'',hit)
+ }
+ for(const [id,[kind,label]] of effects)effect(id,'impact '+kind,label,hits.get(id)||0)
+ if(skill&&!routes.length){
   const log=root.querySelector('.latest')
   if(log){
    const badge=document.createElement('b')
@@ -310,7 +334,8 @@ function render(){
  const me=view.players[0],myTurn=s.turn===0&&!job,inDraft=s.phase==='draft'
  const title=inDraft?'起手选牌':(myTurn?'你的回合':active(s).title+'的回合')
  const log=view.history.at(-1)
- const last=log?(log.step?view.players[log.actor].title+' · ':'')+log.text:''
+ const trace=SkillFx.describe(log?.routes,cn)
+ const last=trace?'<b class="skill-signal">'+view.players[log.actor].title+' · 战技</b><span class="route-summary">'+escapeText(trace)+'</span>':log?(log.step?view.players[log.actor].title+' · ':'')+log.text:''
  const hint=myTurn&&s.step===1?'　·　拖动手牌到我的编队即可入场':''
  const turn=active(s)
  const subtitle=inDraft?(myTurn?'选出两张要弃置的牌':'电脑正在选择起手牌'):(s.extra?'额外回合':'第 '+(turn.round+1)+' / '+s.limit+' 回合')
@@ -319,7 +344,7 @@ function render(){
  const hand=me.hand.map(handcard).join('')
  const draft='<div class="draft glass"><div class="draft-title">'+heading('选择起手牌','INITIAL DRAW')+'<div class="draft-status" aria-live="polite">已选弃置 <b><span id="discardCount">0</span> / 2</b></div></div><p>选两张弃置，保留其余四张。也可以把牌拖到弃牌堆。</p><div class="hand">'+hand+'</div><div class="flex"><small>再次点选可取消弃置</small>'+button('draft','确认留牌 '+icon('arrow'),'primary','',true)+'</div></div>'
  const actions=button('play',icon('sword')+'入场','primary','',!myTurn||!me.hand.includes(selected))+button('draw',icon('cards')+'寻访','', '',!myTurn||!s.deck.length||s.players.filter(p=>!p.passes).length<=1)+button('take','接应'+(s.pile.length?' · '+cn(s.pile[0]):''),'','',!myTurn||!s.pile.length)+button('pass','跳过','', '',!myTurn)
- const board='<div class="arena count'+s.n+'">'+banner+view.players.slice(1).map((p,i)=>seat(p,i+1)).join('')+'<div class="latest">'+last+hint+'</div>'+seat(me,0)+'<div class="hand">'+(hand||'<p>暂无手牌</p>')+'</div><div class="commands">'+actions+'</div></div>'
+ const board='<div class="arena count'+s.n+'">'+banner+view.players.slice(1).map((p,i)=>seat(p,i+1)).join('')+'<div class="latest" aria-live="polite">'+last+hint+'</div>'+seat(me,0)+'<div class="hand">'+(hand||'<p>暂无手牌</p>')+'</div><div class="commands">'+actions+'</div></div>'
  root.innerHTML=topbar()+'<div class="layout '+(inDraft?'initial':'battle')+'">'+(inDraft&&myTurn?draft:board)+side+'</div>'
  syncSelection()
  if(question)promptChoice()
@@ -335,7 +360,9 @@ function promptChoice(){
  }).join('')
  const action={hand:'加入手牌',pile:'弃置',team:'加入编队',bottom:'放回牌堆底'}[question.destination]||'确认选择'
  const pad=labels?'':'<div class="drop-pad" data-action="'+action+'">点击卡牌或拖到这里'+action+'</div>'
- const description=context?C[context].skills.find(x=>x.startsWith('战技')):''
+ const attacker=s.turn!==0&&job?.cmd?.[0]==='play'?job.cmd[1]:0
+ const source=context||attacker
+ const description=(attacker?active(s).title+' · '+cn(attacker)+'　':'')+(C[source]?.skills.find(x=>x.startsWith('战技'))||'')
  root.insertAdjacentHTML('beforeend','<div class="veil"><section class="choice glass"><h2>'+title+'</h2><p>'+(description||'选择一项继续本次行动')+'</p><div class="choices '+(labels?'plain':'')+'">'+cards+'</div>'+pad+'<div class="row">'+(optional?button('skip','不发动 / 停止选择','primary'):'')+button('home','保存并返回','link')+'</div></section></div>')
 }
 function results(){
@@ -388,7 +415,7 @@ document.addEventListener('click',async e=>{
  if(op==='speed'){settings.speed=settings.speed===1?3:1;storeLocal(prefs,settings);el.innerHTML=icon('speed')+settings.speed+'×';return schedule()}
  if(op==='packs')return show('主牌堆剩余 '+view.deck.length+' 张','<p>本局全部主牌名单，含已发出和弃置的牌。下方顺序与抽牌顺序无关。</p><p>'+(view.packs?packNames(view.packs):'全部主牌')+'　·　种子 '+view.seed+'</p>'+gallery(view.packs?poolFor(view.packs):main),'wide')
  if(op==='pile')return show(Piles.title(view),Piles.panel(view),'pile-dialog')
- if(op==='log')return show('对局记录',s.history.slice().reverse().map(r=>'<p><b>'+ (r.step?r.step+'　'+s.players[r.actor].title+'　':'')+'</b>'+r.text+'</p>').join('')||'<p>正在选择起手牌</p>')
+ if(op==='log')return show('对局记录',s.history.slice().reverse().map(r=>'<p><b>'+ (r.step?r.step+'　'+s.players[r.actor].title+'　':'')+'</b>'+(r.routes?escapeText(SkillFx.describe(r.routes,cn))+'<br>':'')+r.text+'</p>').join('')||'<p>正在选择起手牌</p>')
  if(op==='answer'||op==='skip'){job.answers.push(op==='skip'?null:question.items[i]);return update()}
  if(op==='pick'){
   if(s.phase==='draft'&&s.turn===0){

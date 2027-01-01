@@ -117,19 +117,33 @@ const Duel=(()=>{
    }
    p.hand=[...chosen,...a]
   }
+  // Public card-to-card actions only. Replaying a pending choice rebuilds this list locally.
+  const routes=[]
   const used=new Set()
-  function resolve(j,id,src=id){
+  function resolve(j,id,src=id,priorTeam=null){
    const q=ps[j],t=q.team,h=q.hand
    if(used.has(src)||!skill(src))return
    used.add(src)
    const others=ps.map((_,i)=>i).filter(i=>i!==j&&!ps[i].passes)
    const mates=t.filter(x=>x!==id),enemy=others.flatMap(i=>ps[i].team).filter(i=>!s.guard[i])
    const is=(x,r)=>pathsOf(s,x).includes(r),has=(x,r)=>tag(x,r,s)
-   const pick=(label,a,rank=base,opt=false,zone=null)=>ask(j,name(src)+' · '+label,a,rank,opt,null,src,zone)
+   function aim(x,note=''){
+    if(!x||x===id)return x
+    let route=routes.find(r=>r.from===id&&r.to===x)
+    if(!route){route={from:id,to:x};routes.push(route)}
+    if(note)route.note=note
+    return x
+   }
+   const select=(label,a,rank=base,opt=false,zone=null)=>ask(j,name(src)+' · '+label,a,rank,opt,null,src,zone)
+   const pick=(label,a,rank,opt,zone)=>{
+    const x=select(label,a,rank,opt,zone)
+    if(x&&owner(x)>=0)aim(x)
+    return x
+   }
    const menu=(label,a,rank,opt=false)=>ask(j,name(src)+' · '+label,a,rank,opt,a,src)
    const player=(a=others)=>ask(j,name(src)+' · 选择玩家',a,i=>score(s,ps[i]).total+6*ps[i].hand.length,false,a.map(i=>ps[i].title),src)
    const weakest=x=>remove(s,q,x),value=x=>worth(s,q,[...t,x],h)
-   const take=(x,d='t'+j)=>{if(x){move(s,x,d);if(d.startsWith('t'))say(name(x)+'加入'+ps[+d.slice(1)].title+'的编队')}}
+   const take=(x,d='t'+j)=>{if(x){move(s,x,d);if(d.startsWith('t')){aim(x,'入队');say(name(x)+'加入'+ps[+d.slice(1)].title+'的编队')}}}
    const drawOne=()=>draw(j)
    const putBottom=x=>{move(s,x,'deck');s.deck.push(s.deck.shift())}
    const cheapest=(opt=true,zone=null)=>pick('选择一张手牌',h,weakest,opt,zone)
@@ -144,15 +158,18 @@ const Duel=(()=>{
     }
    }
    function target(a,rank=power,opt=false,attempt=null){
-    let x=pick('选择目标',a,rank,opt)
-    if(!x||owner(x)===j)return x
+    let x=select('选择目标',a,rank,opt)
+    if(!x||owner(x)===j)return aim(x)
+    const intended=x
     attempt?.add(x)
     const l=owner(x),r=ps[l]
     if(x!==38&&!attempt?.has(38)&&live(s,r,38)&&!s.guard[38]&&ask(l,'符玄 · 改由自身承受针对'+name(x)+'的战技',[38],()=>power(x)-power(38),true))x=38
     attempt?.add(x)
-    if(s.shield[x]){delete s.shield[x];say(name(x)+'的护盾抵消了战技');return null}
-    if(x===37&&s.under&&chooseFor('pile',l,'饮月 · 弃置丹恒取消战技',[1],()=>1,true)){move(s,s.underId||1,'pile');s.under=false;delete s.underId;say('饮月取消了战技');return null}
-    if((live(s,r,16)||r.hand.includes(16))&&chooseFor('pile',l,'玲可 · 弃置自身保护'+name(x),[16],()=>power(x)-10,true)){discard(l,16);return null}
+    if(x!==intended)say(name(x)+'替'+name(intended)+'承受战技')
+    aim(x,x===intended?'':'代挡')
+    if(s.shield[x]){aim(x,'抵消');delete s.shield[x];say(name(x)+'的护盾抵消了战技');return null}
+    if(x===37&&s.under&&chooseFor('pile',l,'饮月 · 弃置丹恒取消战技',[1],()=>1,true)){aim(x,'取消');move(s,s.underId||1,'pile');s.under=false;delete s.underId;say('饮月取消了战技');return null}
+    if((live(s,r,16)||r.hand.includes(16))&&chooseFor('pile',l,'玲可 · 弃置自身保护'+name(x),[16],()=>power(x)-10,true)){aim(x,'保护');discard(l,16);return null}
     return x
    }
    const copy=x=>{if(x&&!used.has(x)&&skill(x)){say(name(id)+'复制'+name(x));resolve(j,id,x)}}
@@ -167,7 +184,14 @@ const Duel=(()=>{
    switch(src){
     case 1:if(src!==id&&(s.deck.includes(37)||s.pile.includes(37))){move(s,id,'out');s.under=true;s.underId=id;take(37);shuffle(s,s.deck)}break
     case 2:case 7:case 11:case 12:case 17:case 25:case 29:case 34:case 63:case 86:case 87:case 110:case 113:
-     if(src!==id)entryEffect(s,q,j,id,src)
+     if(src!==id){
+      priorTeam=t.slice()
+      entryEffect(s,q,j,id,src)
+     }
+     if(priorTeam)for(const x of t){
+      if(C[x].kind==='衍生物'&&!priorTeam.includes(x))aim(x,'召唤')
+      else if(src===87&&x===119)aim(x)
+     }
      break
     case 3:if(mates.filter(i=>has(i,'无名客')).length>=2){x=pick('保护一名队友',mates,power);if(x)s.guard[x]=true}break
     case 5:x=target([...t,...enemy],i=>(power(i)-base(i))*(owner(i)===j?-1:1));if(x)s.lock[x]=base(x);break
@@ -178,14 +202,14 @@ const Duel=(()=>{
      for(let i=0;i<b;i++)move(s,s.pile[0],'deck')
      if(b)shuffle(s,s.deck)
      take(s.deck[0]);break
-    case 9:x=target(enemy.filter(i=>power(i)<=6));if(x)discard(owner(x),x);break
+    case 9:x=target(enemy.filter(i=>power(i)<=6));if(x){aim(x,'离场');discard(owner(x),x)}break
     case 10:x=cheapest();if(x){
      if(mates.filter(i=>has(i,'空间站「黑塔」')).length>=2&&menu('选择效果',['加入编队','弃牌强化'],i=>i==='加入编队'?1:0)==='加入编队')take(x)
      else{discard(j,x);change(id,6)}
     }break
     case 13:x=pick('强化队友',mates);if(x)change(x,Math.min(8,base(x)));break
     case 14:x=cheapest(true,'pile');if(x){discard(j,x);take(s.deck[0]);take(s.deck[0])}break
-    case 15:x=target(enemy.filter(i=>!s.echo[i]&&!Object.values(s.echo).includes(i)));if(x)s.echo[id]=x;break
+    case 15:x=target(enemy.filter(i=>!s.echo[i]&&!Object.values(s.echo).includes(i)));if(x)s.echo[id]=aim(x,'复制');break
     case 18:copy(s.pile[0]);break
     case 19:take(pick('从弃牌堆招募',s.pile.filter(i=>base(i)<=power(id)),value));break
     case 20:multi(mates.filter(i=>has(i,'匹诺康尼')),3,2);break
@@ -211,6 +235,7 @@ const Duel=(()=>{
     case 28:take(pick('拿回弃牌',s.pile.slice(0,3),i=>value(i)+benefit(q,i),false,'hand'),'h'+j);break
     case 30:case 31:case 50:
      x=search([...s.deck,...s.pile].filter(i=>canRecruitFor(src,i)))
+     if(x)aim(x,'检索')
      if(id===src&&j===k&&s.phase==='resolve')resolveRecruit(s,id,x)
      else{if(x){move(s,x,'t'+j);change(x,-3)}shuffle(s,s.deck)}
      say(x?'检索'+name(x)+'入队，战力 −3':'检索落空');break
@@ -264,12 +289,12 @@ const Duel=(()=>{
     }
     case 49:multi(mates,4,2);break
     case 51:x=target([...enemy,...mates].filter(i=>has(i,'星际和平公司')),i=>owner(i)===j?5-power(i):power(i),true)
-     if(x){if(owner(x)===j)discard(j,x);else take(x,'h'+owner(x));change(id,5)}break
+     if(x){aim(x,owner(x)===j?'离场':'回手');if(owner(x)===j)discard(j,x);else take(x,'h'+owner(x));change(id,5)}break
     case 52:change(target(enemy),mates.some(i=>[50,84,102].includes(i))?-5:-3);break
     case 53:x=pick('收回队友',mates.filter(i=>C[i].kind==='角色'),i=>has(i,'星际和平公司')?1:0,true)
-     if(x){if(has(x,'星际和平公司'))extra(j);take(x,'h'+j)}break
+     if(x){aim(x,'回手');if(has(x,'星际和平公司'))extra(j);take(x,'h'+j)}break
     case 54:x=target([...mates,...enemy],i=>power(i));if(x){y=menu('选择战力变化',['+5','-5'],r=>r===(owner(x)===j?'+5':'-5')?1:0);change(x,+y)}break
-    case 55:x=pick('标记队友',mates);if(x)s.watch[id]=x;break
+    case 55:x=pick('标记队友',mates);if(x)s.watch[id]=aim(x,'标记');break
     case 78:{
      const lesson=i=>[29,55].includes(i)?4:is(i,'巡猎')?3:2
      x=pick('选择师父',mates,lesson)
@@ -301,8 +326,9 @@ const Duel=(()=>{
      change(x,2)
      if(encore(x)&&pick('让'+name(x)+'再发动战技',[x],()=>1,true)){
       say(name(x)+'再次发动战技')
+      const prior=t.slice()
       entryEffect(s,q,j,x,x,false)
-      resolve(j,x)
+      resolve(j,x,x,prior)
      }
      break
     }
@@ -310,7 +336,7 @@ const Duel=(()=>{
     case 85:take(pick('从弃牌堆拿回手牌',s.pile.filter(i=>!trailblazers.includes(i)&&(has(i,'无名客')||is(i,'记忆'))),value,false,'hand'),'h'+j);break
     case 89:x=pick('弃一张手牌强化',h,i=>8-base(i),true,'pile');if(x){discard(j,x);change(id,4)}break
     case 90:x=pick('从己方编队弃置一名队友',mates.filter(i=>!hard(i)),i=>s.pile.length?10-power(i):0,true,'pile')
-     if(x){discard(j,x);take(pick('从弃牌堆选择另一名基础战力不超过8的角色入队',s.pile.filter(i=>i!==x&&base(i)<=8),value));change(id,4)}break
+     if(x){aim(x,'离场');discard(j,x);take(pick('从弃牌堆选择另一名基础战力不超过8的角色入队',s.pile.filter(i=>i!==x&&base(i)<=8),value));change(id,4)}break
     case 91:{
      x=target(enemy.filter(i=>elementsOf(s,i).length<elements.length),i=>{
       const count=teamElements(s,ps[owner(i)].team).size
@@ -371,7 +397,7 @@ const Duel=(()=>{
    if(type==='play'){
     say('打出'+name(id))
     if(s.phase==='space')drop()
-    resolve(k,id)
+    resolve(k,id,id,startTeam[k])
    }else if(type==='draw'){
     const batch=s.deck.slice(0,4)
     const x=chooseFor('hand',k,'寻访 · 选一张加入手牌',batch,i=>worth(s,p,p.team,[...p.hand,i]))
@@ -383,7 +409,7 @@ const Duel=(()=>{
    action(s,'finish')
    const arrived=p.team.filter(i=>!startTeam[k].includes(i)&&i!==id)
    if(arrived.length)say('新队员 '+arrived.map(name).join('、'))
-   s.history.push({actor:k,step:start.step,text:messages.join(' · ')})
+   s.history.push({actor:k,step:start.step,text:messages.join(' · '),...(routes.length?{routes}:{})})
    return {state:s}
   }catch(e){
    if(e.question)return {question:e.question,state:s}
