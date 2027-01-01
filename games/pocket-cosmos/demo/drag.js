@@ -9,7 +9,7 @@ const CardDrag=(()=>{
   source.title=[source.title,'拖动'+label].filter(Boolean).join(' · ')
   source.addEventListener('dragstart',e=>e.preventDefault())
   source.addEventListener('pointerdown',e=>{
-   if(drag||!e.isPrimary||e.button!==0)return
+   if(drag||!e.isPrimary||e.button!==0||source.matches('.draft .marked'))return
    drag={source,targets,label,commit,id:e.pointerId,x:e.clientX,y:e.clientY}
   })
  }
@@ -44,15 +44,18 @@ const CardDrag=(()=>{
   const left=d.x>innerWidth-122?d.x-112:d.x+18
   d.ghost.style.transform='translate('+Math.round(left)+'px,'+Math.max(4,Math.min(innerHeight-148,d.y-102))+'px)'
  }
- function edgeScroll(){
+ function tick(){
   const d=drag
   if(!d?.ghost)return
+  d.frame=0
+  track(d)
+  if(!d.scroll||d.over)return
   const direction=d.y<34?-1:d.y>innerHeight-34?1:0
-  if(direction&&!d.over){
+  if(direction){
+   const old=scrollY
    window.scrollBy(0,direction*10)
-   track(d)
+   if(scrollY!==old)d.frame=requestAnimationFrame(tick)
   }
-  d.frame=requestAnimationFrame(edgeScroll)
  }
  function cancel(){
   const d=drag
@@ -74,11 +77,11 @@ const CardDrag=(()=>{
   if(!d.ghost){
    if(Math.hypot(e.clientX-d.x,e.clientY-d.y)<(e.pointerType==='touch'?11:7))return
    lift(d)
-   if(!d.source.closest('.choice'))d.frame=requestAnimationFrame(edgeScroll)
+   d.scroll=!d.source.closest('.choice')
   }
   e.preventDefault()
   d.x=e.clientX;d.y=e.clientY
-  track(d)
+  if(!d.frame)d.frame=requestAnimationFrame(tick)
  },{passive:false})
  window.addEventListener('pointerup',e=>{
   const d=drag

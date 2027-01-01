@@ -1,6 +1,6 @@
 /* Public piles stay reachable when the table scrolls or a skill is waiting. */
 body[data-scene=play]{--bar-height:64px}
-.toolbar{position:sticky;top:0;z-index:5;height:var(--bar-height);background:#080f20f5;backdrop-filter:blur(12px)}
+.toolbar{position:sticky;top:0;z-index:5;height:var(--bar-height);background:#080f20}
 .veil{top:var(--bar-height);padding-block:10px}
 .veil .choice{max-height:calc(100dvh - var(--bar-height) - 20px)}
 .piles,.toolbar .piles{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0}

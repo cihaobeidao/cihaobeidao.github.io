@@ -3,7 +3,7 @@
 #desk .stack .drag-source{touch-action:pan-x}
 body.card-dragging,body.card-dragging *{cursor:grabbing!important;user-select:none}
 .drag-source.lifted{opacity:.42}
-.card-ghost{pointer-events:none;position:fixed;top:0;left:0;z-index:1000;width:94px;display:grid;justify-items:center;filter:drop-shadow(0 6px 10px #020514ba)}
+.card-ghost{pointer-events:none;position:fixed;top:0;left:0;z-index:1000;width:94px;display:grid;justify-items:center;will-change:transform}
 .card-ghost img,.card-ghost svg{display:block;width:72px;height:108px;object-fit:cover;transform:rotate(5deg);border:1px solid #ffde99;border-radius:6px;background:#132741}
 .card-ghost svg{padding:13px;stroke:#9ae8ff;stroke-width:1.35;fill:none}
 .card-ghost span{margin-top:4px;white-space:nowrap;background:#101d34;color:#ffe2ac;border:1px solid #d9bb87;border-radius:18px;padding:4px 10px;font-size:13px;font-weight:bold}
