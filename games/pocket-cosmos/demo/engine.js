@@ -1,0 +1,266 @@
+'use strict'
+const list=(a,b)=>Array.from({length:b-a+1},(_,i)=>a+i)
+const main=[...list(1,55),...list(78,118)]
+const supplyIds=[...list(56,67),119]
+function upgradeSupply(s){
+ if(Object.values(zones(s)).some(ids=>ids.includes(119)))return false
+ s.stock.push(119)
+ return true
+}
+const hard=id=>[59,60,61,62,64,65,66,67].includes(id)
+function shuffle(s,arr){
+ for(let i=arr.length-1;i>0;i--){
+  s.rand=(Math.imul(1664525,s.rand)+1013904223)>>>0
+  const j=Math.floor((i+1)*s.rand/4294967296)
+  ;[arr[i],arr[j]]=[arr[j],arr[i]]
+ }
+ return arr
+}
+const normalLimit=n=>n===4?7:8
+function setup(n=2,seed=4801,mode='preset',gods=true,limit=normalLimit(n),packs=null){
+ if(packs&&(mode!=='draw'||packs.length!==n+1||new Set(packs).size!==n+1||packs.some(k=>!Number.isInteger(k)||k<1||k>8)))throw Error('请按人数选包')
+ const roster=packs?poolFor(packs):main
+ const s={n,seed,limit,packs,rand:seed,mode,gods,players:[],stock:[...supplyIds],pile:[],out:[],turn:0,step:1,extra:false,again:false,mod:{},lock:{},off:{},log:[],phase:mode==='draw'?'draft':'action'}
+ const pantheon=shuffle(s,list(68,77))
+ const sets=[[78,79,80,81],[86,87,88,94],[99,100,101,102],[115,116,117,118]]
+ for(let i=0;i<n;i++){
+  const hand=mode==='preset'?main.filter(id=>CARDS[id].group===i+1):mode==='test'?sets[i]:[]
+  s.players.push({seat:i,hand,team:[],god:gods?pantheon[i]:0,passes:false,round:0,bonus:0})
+ }
+ s.deck=shuffle(s,roster.filter(id=>!s.players.some(p=>p.hand.includes(id))))
+ if(mode==='draw')for(const p of s.players)p.hand=s.deck.splice(0,6)
+ s.log.push('种子 '+seed+' · '+n+' 人开局 · '+limit+' 回合')
+ if(packs)s.log.push('本局 '+roster.length+' 张 · '+packNames(packs))
+ return s
+}
+const active=s=>s.players[s.turn]
+const live=(s,p,id)=>p.team.includes(id)&&!s.off[id]
+function baseCapacity(s){return s.n===4?7:8}
+const capacity=(s,p)=>baseCapacity(s)+(p.god===75)-(p.god===68)+Number(live(s,p,4))
+const tag=(id,k,s)=>CARDS[id].tags.includes(k)||id===6&&!s.off[6]
+const trainSeats=[[1,37,100],[3,78],[27,110,24]]
+const trailblazers=[30,31,50,85,106]
+function together(s,p){
+ const t=p.team
+ if(t.length<(p.god===77?4:5))return false
+ // 先留出独立的地区席，再核对三组列车成员。同一张牌不能兼任两个位置。
+ const crew=guest=>trainSeats.every(group=>group.some(x=>x!==guest&&t.includes(x)))
+ return trailblazers.some(id=>live(s,p,id)&&(p.god===77?crew(null):
+  t.some(x=>x!==id&&tag(x,CARDS[id].tags[1],s)&&crew(x))))
+}
+function canRecruitFor(id,x){
+ return [30,31,50].includes(id)&&CARDS[x].kind==='角色'&&!trailblazers.includes(x)&&CARDS[x].power<=7&&
+  (CARDS[x].tags.includes('无名客')||CARDS[x].tags.includes(CARDS[id].tags[1]))
+}
+const recruitPenalty=3
+function resolveRecruit(s,by,x){
+ const p=active(s)
+ if(s.phase!=='resolve'||!p.team.includes(by)||![30,31,50].includes(by))throw Error('无法发动该检索')
+ const candidates=[...s.deck,...s.pile].filter(i=>canRecruitFor(by,i))
+ if(candidates.length?!candidates.includes(x):!!x)throw Error('该牌不符合检索条件')
+ if(x){
+  move(s,x,'t'+s.turn)
+  s.mod[x]=(s.mod[x]||0)-recruitPenalty
+  s.negative??={};s.negative[x]=(s.negative[x]||0)-recruitPenalty
+ }
+ shuffle(s,s.deck)
+ s.log.push(CARDS[by].name+' · '+(x?'检索 '+CARDS[x].name+'，战力 −'+recruitPenalty:'未找到目标')+'，已洗主牌堆')
+}
+const elements=['物理','火','冰','雷','风','量子','虚数']
+function elementsOf(s,id){return [CARDS[id].element,...(s.addedElements?.[id]||[])].filter(Boolean)}
+function teamElements(s,t){return new Set(t.flatMap(i=>elementsOf(s,i)))}
+function addElement(s,id,element){
+ if(!elements.includes(element)||elementsOf(s,id).includes(element))return false
+ s.addedElements??={}
+ ;(s.addedElements[id]??=[]).push(element)
+ return true
+}
+function rivalElements(s,p){
+ // Final scoring includes players who have already passed. AI previews use a cloned player.
+ return Math.max(0,...(s.players||[]).filter(q=>q!==p&&(p.seat==null?!q.team.includes(91):q.seat!==p.seat)).map(q=>teamElements(s,q.team).size))
+}
+function pathsOf(s,id){return [CARDS[id].path,...(s.paths?.[id]||[])]}
+const wounded=(s,i)=>(s.negative?.[i]??s.mod[i]??0)<0
+const doubleBloom=(s,p)=>live(s,p,46)&&p.team.includes(104)
+// Pair indicators show available partners, not a second scoring effect.
+const bonds=[
+ [46,104,'双花同台　花火 × 火花'],
+ [111,96,'终结技　吉尔伽美什 × Saber'],
+ [112,95,'宝石与弓　远坂凛 × Archer'],
+ [117,118,'巡演　耀嘉音 × 艾莲'],
+ [87,119,'金织　阿格莱雅 × 衣匠']
+]
+function bond(s,p,i){
+ const b=bonds.find(([a,b])=>(i===a||i===b)&&p.team.includes(a)&&p.team.includes(b))
+ if(!b)return ''
+ const [a,x,label]=b
+ return (a===117?!s.off[a]||!s.off[x]:!s.off[a===87?x:a])?label:''
+}
+function score(s,p,final=s.phase==='end'){
+ const t=p.team,has=id=>live(s,p,id),count=fn=>t.filter(fn).length
+ const path=k=>count(id=>pathsOf(s,id).includes(k))
+ const types=key=>key==='element'?teamElements(s,t).size:new Set(t.map(x=>CARDS[x][key]).filter(Boolean)).size
+ const distinct=s.paths?new Set(t.flatMap(i=>pathsOf(s,i))).size:types('path'),bloom=doubleBloom(s,p)
+ const raw={}
+ for(const id of t){
+  const c=CARDS[id],other=fn=>count(x=>x!==id&&fn(x)),pair=(a,b)=>Number(t.includes(a))+Number(t.includes(b))
+  let v=c.power+(s.mod[id]||0)+(p.god===68?2:0)
+  for(const [source,k,b] of [[1,'无名客',2],[2,'空间站「黑塔」',1],[8,'地火',3],[14,'狐人',2],[22,'贝洛伯格',2],[26,'筑城者',2],[32,'仙舟「罗浮」',1],[36,'星核猎手',2],[37,'云上五骁',2],[43,'天才俱乐部',2],[53,'石心十人',2],[115,'石心十人',2]])
+   if(id!==source&&has(source)&&tag(id,k,s))v+=b
+  if(has(11)&&id!==11&&c.kind==='角色'&&pathsOf(s,id).includes('智识'))v++
+  if(bloom&&(id===46||id===104))v+=3
+  if(has(47)&&pathsOf(s,id).includes('虚无'))v+=path('虚无')>=3?2:1
+  if(has(88)&&id!==88&&types('element')>=3&&c.power<=6)v++
+  if(has(99)&&id!==99&&pathsOf(s,id).includes('记忆'))v+=2
+  if(has(103)&&id!==103&&pathsOf(s,id).includes('欢愉'))v++
+  if(has(113)&&id!==113&&(elementsOf(s,id).includes('风')||id===83))v+=2
+  if(!s.off[id]){
+   if(id===3&&trainSeats[0].some(x=>t.includes(x))&&t.some(x=>trailblazers.includes(x)))v+=6
+   if(id===24&&(t.includes(27)||t.includes(110)))v+=4
+   if(id===119&&t.includes(87))v+=2
+   if(id===7)v+=pair(26,16)*4
+   if(id===17)v+=pair(41,9)*4
+   if(id===52&&t.some(x=>[30,31,50,85,106].includes(x)))v+=4
+   for(const [x,y,z] of [[5,16,5],[12,38,-2],[18,19,5],[23,22,3],[27,24,4],[29,32,4],[55,29,4]])if(id===x&&t.includes(y))v+=z
+   if(id===79)v+=2*Math.min(3,other(x=>pathsOf(s,x).includes('巡猎')||tag(x,'云骑军',s)||tag(x,'仙舟「曜青」',s)))
+   if(id===86)v+=2*Math.min(2,path('智识')-1)
+   if(id===97)v+=2*Math.min(2,path('虚无')-1)
+   if(id===110)v+=Math.min(3,teamElements(s,t.filter(x=>x!==id&&tag(x,'无名客',s))).size)
+  }
+  raw[id]=s.lock[id]??Math.max(0,v)
+ }
+ if(s.echo)for(const [key,target] of Object.entries(s.echo)){
+  const id=+key
+  if(has(id)&&s.lock[id]==null){
+   const owner=s.players.find(q=>q.team.includes(target))
+   if(owner)raw[id]=score({...s,echo:null},owner,false).values[target]
+  }
+ }
+ const values={...raw}
+ if(final)for(const id of t){
+  const others=t.filter(x=>x!==id),num=fn=>others.filter(fn).length
+  let b=has(63)&&CARDS[id].skills.length===1?1:0
+  if(id===96&&has(111))b+=3
+  if(!s.off[id])switch(id){
+   case 4:b+=Math.min(7,others.length);break
+   case 16:b+=Math.min(8,2*s.pile.filter(x=>CARDS[x].tags.includes('贝洛伯格')).length);break
+   case 35:if(wounded(s,id))b+=6;break
+   case 41:if(others.length&&others.every(x=>raw[x]>raw[id]))b+=9;break
+   case 43:b+=Math.min(8,2*Math.max(0,Math.floor((distinct+types('element')-4)/2)));break
+   case 88:if(types('element')===3)b+=4;break
+   case 89:if(!p.hand.length||wounded(s,id))b+=3;break
+   case 91:b+=Math.ceil(rivalElements(s,p)/2);break
+   case 94:b+=others.length?Math.min(6,num(x=>tag(x,'黄金裔',s))*2+s.pile.filter(x=>CARDS[x].tags.includes('黄金裔')).length):8;break
+   case 96:b+=Math.min(6,num(x=>CARDS[x].skills.some(skill=>skill.startsWith('终结技')))*2);break
+   case 100:b+=Math.min(2,t.filter(x=>s.shield?.[x]===100).length);break
+   case 101:b+=Math.min(8,2*new Set(others.filter(x=>tag(x,'黄金裔',s)).flatMap(x=>pathsOf(s,x))).size);break
+   case 108:if(num(x=>tag(x,'二相乐园',s)))b+=2;break
+   case 109:if(wounded(s,id))b+=4;break
+   case 111:if(t.includes(96))b+=3;else if(others.every(x=>CARDS[x].power<CARDS[id].power))b+=4;break
+  }
+  values[id]=s.lock[id]??(raw[id]+b)
+ }
+ return {values,total:Object.values(values).reduce((x,y)=>x+y,p.bonus)}
+}
+function zones(s){
+ const z={deck:s.deck,pile:s.pile,stock:s.stock,out:s.out}
+ s.players.forEach((p,i)=>{z['h'+i]=p.hand;z['t'+i]=p.team})
+ return z
+}
+function move(s,id,dest){
+ const z=zones(s),src=Object.keys(z).find(k=>z[k].includes(id))
+ if(!src||!z[dest])throw Error('找不到该牌或目标位置')
+ if(CARDS[id].kind==='衍生物'&&!dest.startsWith('t')&&dest!=='stock'&&!(id===63&&dest.startsWith('h')))dest='stock'
+ if(dest==='stock'&&CARDS[id].kind!=='衍生物')throw Error('仅衍生物可以归还供应区')
+ z[src].splice(z[src].indexOf(id),1)
+ if(src.startsWith('t')&&src!==dest){
+  for(const dict of [s.addedElements,s.paths,s.shield,s.guard,s.echo,s.watch,s.negative])if(dict)delete dict[id]
+  if(s.echo||s.watch){
+   for(const dict of [s.echo||{},s.watch||{}])for(const [by,target] of Object.entries(dict)){
+    if(target!==id)continue
+    if(dict===s.watch&&!s.off[by])s.mod[by]=(s.mod[by]||0)+Math.min(8,CARDS[id].power)
+    delete dict[by]
+   }
+  }
+  delete s.mod[id];delete s.off[id];delete s.lock[id]
+  if(id===25&&z[src].includes(58))move(s,58,'stock')
+  if(id===37&&s.under&&s.out.includes(s.underId||1)){s.under=false;move(s,s.underId||1,'pile');delete s.underId}
+ }
+ if(dest==='deck'||dest==='pile')z[dest].unshift(id)
+ else z[dest].push(id)
+}
+function action(s,type,id){
+ const p=active(s),t='t'+s.turn,h='h'+s.turn,require=(ok,msg='当前不能执行此行动')=>{if(!ok)throw Error(msg)}
+ const log=x=>s.log.push('P'+(s.turn+1)+'  '+x)
+ const draw=()=>{if(s.deck.length)move(s,s.deck[0],h)}
+ const discard=x=>{
+  require(!hard(x),'飞剑与幼蛰虫不能主动弃置')
+  move(s,x,x===49&&s.phase!=='draft'?'out':'pile')
+  if(x===49&&s.phase!=='draft'&&!s.extra)s.again=true
+  log('弃置 '+CARDS[x].name)
+ }
+ const next=()=>{
+  if(s.players.some(x=>together(s,x))||!s.deck.length||s.players.every(x=>x.passes)){
+   s.phase='end';s.log.push('终局 · 请核对结算');return
+  }
+  s.step++
+  s.extra=!!(s.again&&!p.passes&&!s.extra)
+  if(!s.extra)do{s.turn=(s.turn+1)%s.n}while(active(s).passes)
+  s.again=false;s.phase='action'
+ }
+ const pass=()=>{
+  while(p.hand.length&&p.team.length<capacity(s,p))move(s,p.hand[0],t)
+  p.passes=true;log('跳过，停止行动')
+ }
+ if(type==='draft'){
+  require(s.phase==='draft'&&p.hand.includes(id));discard(id)
+  if(p.hand.length===4&&++s.turn===s.n){s.turn=0;s.phase='action';shuffle(s,s.pile)}
+  return
+ }
+ if(type==='recruit'){
+  require(s.phase==='recruit'&&s.deck.slice(0,4).includes(id),'请选择本次寻访中的角色')
+  const batch=s.deck.splice(0,4)
+  batch.splice(batch.indexOf(id),1);s.deck.push(...batch);p.hand.push(id)
+  log('寻访 '+CARDS[id].name+'，待弃置');s.phase='discard';return
+ }
+ if(type==='drop'){
+  require((s.phase==='discard'&&(p.team.includes(id)||p.hand.includes(id)))||(s.phase==='space'&&p.team.includes(id)))
+  if(p.team.length>capacity(s,p))require(p.team.includes(id),'请弃置编队中的角色')
+  discard(id)
+  if(s.phase==='space'){s.phase='action';return action(s,'play',s.pending)}
+  s.phase='resolve';return
+ }
+ if(type==='finish'){
+  require(s.phase==='resolve')
+  require(s.players.every(x=>x.team.length<=capacity(s,x)),'请先在调试台处理超员')
+  if(!s.extra&&++p.round>=s.limit&&!p.passes)pass()
+  next();return
+ }
+ require(s.phase==='action')
+ if(type==='pass'){pass();s.phase='resolve';return}
+ if(type==='draw'||type==='take'){
+  if(type==='draw'){require(s.deck.length&&s.players.filter(x=>!x.passes).length>1);if(s.limit!==12){s.phase='recruit';return}draw();log('摸一张，待弃置')}
+  else{require(s.pile.length);log('接收 '+CARDS[s.pile[0]].name);move(s,s.pile[0],t)}
+  s.phase='discard';return
+ }
+ require(type==='play'&&p.hand.includes(id))
+ if(p.team.length>=capacity(s,p)){require(p.team.some(x=>!hard(x)));s.pending=id;s.phase='space';return}
+ move(s,id,t);log('入场 '+CARDS[id].name);s.phase='resolve'
+ entryEffect(s,p,s.turn,id,id)
+}
+function entryEffect(s,p,j,by,id,entering=true){
+ const t='t'+j,draw=()=>{if(s.deck.length)move(s,s.deck[0],'h'+j)}
+ if(entering&&by===id&&id!==54&&CARDS[id].path==='虚无')for(const q of s.players)if(live(s,q,54)&&(s.jia||0)<4){s.mod[54]=(s.mod[54]||0)+1;s.jia=(s.jia||0)+1}
+ if(id===1&&(s.deck.includes(37)||s.pile.includes(37))){
+  move(s,1,'out');s.under=true;move(s,37,t);shuffle(s,s.deck);s.log.push('丹恒叠在饮月下方')
+ }
+ if(id===2||id===81||id===7&&p.hand.length<2||id===17&&p.team.some(x=>x!==by&&tag(x,'仙舟「罗浮」',s))||id===86&&p.team.includes(11)||id===110&&(p.team.includes(24)||teamElements(s,p.team).size>=3)||id===113&&p.team.some(x=>x===83||CARDS[x].kind==='衍生物'))draw()
+ if(id===34){draw();if(s.players.some(q=>q.hand.length+q.team.length>=p.hand.length+p.team.length+2))draw()}
+ if(id===12)s.mod[by]=(s.mod[by]||0)+Math.min(9,3*(p.team.filter(x=>[6,8].includes(CARDS[x].power)).length-1))
+ if(id===87&&p.team.includes(119)){
+  for(const x of [by,119])s.mod[x]=(s.mod[x]||0)+2
+  return
+ }
+ const summon={11:[56,1],25:[58,1],29:[59,2],63:[64,2],87:[119,1]}[id]
+ if(summon)for(const x of s.stock.filter(x=>CARDS[x].name===CARDS[summon[0]].name).slice(0,summon[1]))move(s,x,t)
+}

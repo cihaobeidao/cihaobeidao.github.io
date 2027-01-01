@@ -1,0 +1,97 @@
+/* Public piles stay reachable when the table scrolls or a skill is waiting. */
+body[data-scene=play]{--bar-height:64px}
+.toolbar{position:sticky;top:0;z-index:5;height:var(--bar-height);background:#080f20f5;backdrop-filter:blur(12px)}
+.veil{top:var(--bar-height);padding-block:10px}
+.veil .choice{max-height:calc(100dvh - var(--bar-height) - 20px)}
+.piles,.toolbar .piles{display:flex;align-items:center;justify-content:center;gap:10px;min-width:0}
+.pile-button{height:44px;padding:0 13px;display:inline-flex;align-items:center;justify-content:center;gap:10px;border:1px solid #617dab77;border-radius:7px;color:#e4eeff;background:linear-gradient(110deg,#1c3450,#122038);font-weight:500;white-space:nowrap;min-width:0}
+.pile-button strong{font:700 25px/1 Georgia,serif;color:#9fe9ff;font-variant-numeric:tabular-nums}
+.pile-button svg{height:31px;width:27px;stroke:#8ad6ff;stroke-width:1.4;fill:#192e4a}
+.pile-button svg path{fill:#b0f5ff;stroke:none}
+.stock-count.low{background:#462130;border-color:#ea898c}
+.stock-count.low strong{color:#ffbdb4}
+.bin-count{background:linear-gradient(110deg,#362f30,#191d30);border-color:#bd925d80}
+.bin-count strong,.pile-arrow{color:var(--gold)}
+.pile-top{display:flex;align-items:center;gap:8px;border-left:1px solid #fed49944;padding-left:12px;min-width:0}
+.pile-top .pile-label{font-size:12px;color:#ebd6b3}
+.top-name{overflow:hidden;text-overflow:ellipsis;text-align:left;font-size:14px;color:#fff5da}
+.pile-arrow{font:24px/1 Georgia;margin-left:2px}
+.pile-art{display:block;flex:none;width:32px;height:34px;overflow:hidden;position:relative;border-radius:5px;background:#1b2846}
+.pile-art img{position:absolute;display:block;max-width:none;width:140%;height:auto;left:-20%;top:-23%;border-radius:0}
+.toolbar .bin-count{width:330px;justify-content:start}
+.toolbar .pile-arrow{margin-left:auto}
+.result .piles{margin-bottom:16px}
+#desk .row:has(.piles){flex-wrap:wrap}
+#desk .piles{max-width:100%}
+.pile-controls{display:flex;align-items:center;gap:14px;justify-content:space-between;color:#c3d1e7;font-size:13px;padding-bottom:14px}
+.discard-query{width:56%;border:1px solid #91b5e363;padding:10px 12px;background:#080f20a1;border-radius:6px;color:#fff;min-width:0}
+.discard-query::placeholder{color:#a7b6cb}
+.discards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.discard-row{display:flex;align-items:center;min-width:0;gap:11px;text-align:left;padding:9px 12px;border:1px solid #8ab6fb42;border-radius:7px;background:linear-gradient(115deg,#243855,#142138);color:white}
+.discard-row[hidden]{display:none}
+.discard-row.first-discard{border-color:#f3d19c;background:linear-gradient(105deg,#443430,#2d2933)}
+.discard-row .pile-art{width:46px;height:50px}
+.pile-index{width:30px;flex:none;color:#aabddb;text-align:center;font-size:13px;font-variant-numeric:tabular-nums}
+.first-discard .pile-index,.first-discard strong{color:var(--gold)}
+.discard-info{display:flex;flex:1;flex-direction:column;gap:2px;min-width:0;font-size:15px}
+.discard-info span{font-size:12px;color:#bdcce1;white-space:normal}
+.pile-power{font:700 22px/1 Georgia;color:var(--gold);margin-left:auto;text-align:center;min-width:25px}
+.pile-dialog .inside{padding:16px 20px 20px}
+@media(min-width:951px) and (max-height:830px){
+ body[data-scene=play]{--bar-height:52px}
+ .toolbar .pile-button{height:40px}
+ .result.glass{padding-block:14px}
+ .result .piles{margin-bottom:6px}
+}
+@media(max-width:950px){
+ .toolbar{padding-inline:12px}
+ .toolbar .bin-count{width:auto}
+ .pile-button{padding-inline:9px;gap:7px}
+ .pile-top{padding-left:8px;gap:5px}
+}
+@media(max-width:760px){
+ body[data-scene=play]{--bar-height:94px}
+ .toolbar{flex-wrap:wrap;gap:5px;padding:6px 10px}
+ .toolbar .piles{order:3;width:100%}
+ .toolbar b{display:inline;font-size:16px}
+ .toolbar .circle{height:29px;width:29px}
+ .toolbar .quiet{padding:1px 3px}
+ .layout{min-height:0}
+ .piles,.toolbar .piles{gap:6px}
+ .pile-button{font-size:13px;gap:6px;padding:0 8px;height:41px}
+ .pile-button strong{font-size:22px}
+ .pile-button svg,.toolbar .pile-button svg{width:19px;height:23px}
+ .bin-count{flex:1;max-width:320px;justify-content:start}
+ .bin-count .pile-arrow{margin-left:auto}
+ .pile-top .pile-label{display:none}
+ .top-name{font-size:13px}
+ .pile-art{height:30px;width:28px}
+ .pile-dialog .inside{padding:12px}
+ .discards{grid-template-columns:minmax(0,1fr)}
+ .discard-row{padding:6px 8px;gap:8px}
+ .discard-row .pile-art{width:39px;height:44px}
+ .pile-controls{flex-wrap:wrap;gap:7px;padding-bottom:9px}
+ .discard-query{width:100%;font-size:16px}
+ #desk .piles{width:100%}
+}
+@media(max-width:400px){
+ .pile-button{padding-inline:6px;gap:5px}
+ .pile-top{padding-left:5px}
+ .pile-top .top-name{white-space:normal;font-size:12px;line-height:1.25}
+ .pile-arrow{display:none}
+}
+@media(max-width:355px){
+ .toolbar b,.pile-button svg,.result .pile-art{display:none}
+}
+.piece span.mark-stack,.unit span.mark-stack{position:absolute;inset:auto auto 24px 2px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:auto;max-width:96%;background:none;padding:0;pointer-events:none}
+.mark-token{display:inline-block;vertical-align:middle;padding:2px 5px;font:600 12px/1.28 system-ui;color:white;border-radius:4px;border:1px solid #ffffff55;box-shadow:0 1px 3px #08122480;font-style:normal}
+.minus-chip{background:#872d35}.plus-chip{background:#126252}.lock-chip{background:#79501a}.shield-chip{background:#185693}.guard-chip{background:#116971}.mute-chip{background:#62457c}.element-chip{background:#24517d}.echo-chip{background:#574390}.watch-chip{background:#814163}.under-chip,.more-chip{background:#455570}.bond-chip{background:#6e511c}
+.mark-stack .mark-token{padding:0 3px;font-size:11px;white-space:nowrap}
+.mark-details{display:flex;flex-wrap:wrap;gap:4px;margin:5px 0}
+.mark-details.expanded{display:grid;gap:6px;text-align:left;padding:5px 0}
+.mark-details.expanded small{display:block;color:#d1dced;font-size:13px;line-height:1.5;margin-top:3px}
+.mark-rule{padding-left:54px;position:relative;min-height:26px}
+.mark-rule .mark-token{position:absolute;top:0;left:0;text-align:center;min-width:42px}
+.candidate .mark-details{justify-content:center}
+.candidate .mark-token{font-size:10px;padding:1px 3px}
+@media(max-width:700px),(max-height:740px){.piece span.mark-stack,.unit span.mark-stack{bottom:17px;gap:1px;left:1px}.mark-stack .mark-token{font-size:9px;padding:0 2px}}

@@ -1,0 +1,16 @@
+.drag-source,.drag-source:hover{cursor:grab;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.drag-source img{-webkit-user-drag:none;pointer-events:none}
+#desk .stack .drag-source{touch-action:pan-x}
+body.card-dragging,body.card-dragging *{cursor:grabbing!important;user-select:none}
+.drag-source.lifted{opacity:.42}
+.card-ghost{pointer-events:none;position:fixed;top:0;left:0;z-index:1000;width:94px;display:grid;justify-items:center;filter:drop-shadow(0 6px 10px #020514ba)}
+.card-ghost img,.card-ghost svg{display:block;width:72px;height:108px;object-fit:cover;transform:rotate(5deg);border:1px solid #ffde99;border-radius:6px;background:#132741}
+.card-ghost svg{padding:13px;stroke:#9ae8ff;stroke-width:1.35;fill:none}
+.card-ghost span{margin-top:4px;white-space:nowrap;background:#101d34;color:#ffe2ac;border:1px solid #d9bb87;border-radius:18px;padding:4px 10px;font-size:13px;font-weight:bold}
+.card-ghost.ready span{background:#ffe2a8;color:#19263b}
+body .drag-zone{outline:2px dashed #87e3eb;outline-offset:-2px;box-shadow:inset 0 0 26px #60d6eb40;border-radius:9px}
+body .drag-zone.drag-over{outline:2px solid #ffe2a8;background:linear-gradient(115deg,#394558,#232e43);box-shadow:0 0 14px #ffc67966,inset 0 0 20px #ffd9834a}
+.choice .drop-pad{position:sticky;bottom:0;z-index:2;padding:12px 4px;margin-top:16px;text-align:center;color:#a5dce9;border:1px dashed #78bfc780;background:#101e34f7;border-radius:8px;font-size:14px}
+.choice .drop-pad.drag-over{color:transparent}
+.choice .drop-pad.drag-over::after{content:'松开' attr(data-action);position:absolute;inset:0;display:grid;place-items:center;color:#ffe2a8}
+body .commands .primary.drag-over,body #desk .gold.drag-over{color:#ffe2a8}

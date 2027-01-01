@@ -1,0 +1,315 @@
+'use strict'
+const byId=id=>document.getElementById(id),root=byId('game'),popup=byId('popup')
+const glyphs={
+ sound:'M3 9h4l5-5v16l-5-5H3z M16 8q4 4 0 8 M19 5q7 7 0 14',silent:'M3 9h4l5-5v16l-5-5H3z M16 9l6 6m0-6-6 6',
+ full:'M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6',
+ back:'M20 12H4m7 7-7-7 7-7',close:'M5 5l14 14M5 19 19 5',
+ book:'M12 6Q7 2 2 5v14q5-3 10 1 5-4 10-1V5q-5-3-10 1v14',
+ cards:'M5 18 2 5l5-1M19 18l3-13-5-1M8 3h8v18H8zM12 9l2 3-2 3-2-3z',
+ table:'M2 7l10-5 10 5v10l-10 5-10-5zM2 7l10 5 10-5m-10 5v10m-4-7 1 .5m7 0 1-.5M11 7h2',
+ sword:'M3 3l4 1 12 12-3 3L4 7zM14 20l6-6m-2 4 4 4M15 8l4-4 3-1-1 4-4 4M8 14l-6 7m2-7 6 6',
+ arrow:'M2 12h19m-7-7 7 7-7 7',clock:'M3 12a9 9 0 1 0 9-9 9 9 0 0 0-9 9M12 6v6l4 2',
+ home:'M2 11l10-9 10 9M5 10v11h5v-7h4v7h5V10',speed:'M3 5l9 7-9 7zM12 5l9 7-9 7z',
+ pile:'M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5',eye:'M1 12Q12-4 23 12 12 28 1 12M8 12a4 4 0 1 1 8 0 4 4 0 1 1-8 0',
+ star:'M12 1l2.7 8.3L23 12l-8.3 2.7L12 23l-2.7-8.3L1 12l8.3-2.7z'
+}
+const icon=id=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+glyphs[id]+'"/></svg>'
+const button=(op,label,css='',v='',disable=false)=>'<button data-op="'+op+'" data-v="'+v+'" class="'+css+'" '+(disable?'disabled':'')+'>'+label+'</button>'
+const circle=(op,title,key=op)=>'<button class="circle" data-op="'+op+'" aria-label="'+title+'" title="'+title+'">'+icon(key)+'</button>'
+const escapeText=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')
+const C=CARDS,cn=id=>C[id].name,art=(id,lazy=false)=>'<img '+(lazy?'loading="lazy" ':'')+'src="'+C[id].image+'" alt="'+cn(id)+'">'
+const saveKey='elio-duel-14',prefs='elio-controls',styles=['各展所长','凑组合','扩编','干扰']
+function loadLocal(key){try{return JSON.parse(localStorage.getItem(key))}catch{return null}}
+let saved=loadLocal(saveKey),settings=loadLocal(prefs)||{sound:true,speed:1},ctx
+let scene,s,job,question,view,selected,marked=[],timer,toast,config={n:2,style:0,pool:'packs'},filter='',tab='全部',lastMove
+function storeLocal(key,obj){try{localStorage.setItem(key,JSON.stringify(obj))}catch{note('浏览器未允许保存，本次进度仅在当前页面有效')}}
+function note(t){byId('notice').textContent=t;clearTimeout(toast);toast=setTimeout(()=>byId('notice').textContent='',2700)}
+function clickSound(strong=false){
+ if(!settings.sound||!window.AudioContext)return
+ try{
+  ctx??=new AudioContext()
+  const o=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime
+  o.frequency.setValueAtTime(strong?630:900,t);o.frequency.exponentialRampToValueAtTime(strong?980:500,t+.065)
+  gain.gain.setValueAtTime(.035,t);gain.gain.exponentialRampToValueAtTime(.0001,t+.14)
+  o.connect(gain).connect(ctx.destination);o.start();o.stop(t+.15)
+ }catch{}
+}
+byId('stars').innerHTML=Array.from({length:65},(_,i)=>'<i style="left:'+(i*61.803%100)+'%;top:'+(i*i*8.23%100)+'%;animation-delay:-'+(i%9)+'s"></i>').join('')
+function controls(){return circle('sound',settings.sound?'关闭音效':'开启音效',settings.sound?'sound':'silent')+circle('full','切换全屏')}
+function switchTo(next){scene=next;document.body.dataset.scene=next;clearTimeout(timer);popup.close();window.scrollTo(0,0)}
+function heading(title,sub){return '<div class="caption"><small>'+sub+'</small><h2>'+title+'</h2></div>'}
+function home(){
+ switchTo('home')
+ const can=saved?.s?.phase&&saved.s.phase!=='end'
+ root.innerHTML=`<div class="utilities">${controls()}</div>
+ <div class="wordmark">
+ <h1>指尖寰宇</h1>
+ <div class="en">P O C K E T　 C O S M O S</div>
+ <svg viewBox="0 0 480 200" class="orbit" aria-hidden="true"><ellipse cx="240" cy="100" rx="245" ry="55" transform="rotate(-16 240 100)" fill="none" stroke-width="1"/><path fill="currentColor" stroke="none" d="M413 3L417 23 439 28 417 32 413 53 409 32 387 28 409 23Z"/></svg>
+ </div>
+ <div class="launch">
+ ${button(can?'resume':'setup','<span>✦</span>'+(can?'继续对局':'人机对战')+'<span>✦</span>','primary launchBtn')}
+ <div class="shortcuts">
+ ${can?button('setup',icon('sword')+'新对局'):''}
+ <a href="desk.html">${icon('table')}同桌试玩</a>
+ ${button('library',icon('cards')+'卡牌图鉴')}
+ ${button('rules',icon('book')+'游戏规则')}
+ </div></div>
+ <footer>${button('credits','非商业同人作品 · 素材来源','credits-button')}</footer>`
+}
+const seed=()=>crypto.getRandomValues(new Uint32Array(1))[0]%1000000
+function configure(reset=false){
+ switchTo('setup')
+ if(reset)config.seed=seed()
+ const {n,style,pool}=config
+ const packs=pool==='packs'?randomPacks(n,config.seed):null
+ const group=(label,key,values)=>'<div class="option"><h3>'+label+'</h3><div class="row">'+values.map(([v,title])=>button(key,title,config[key]===v?'chosen':'',v)).join('')+'</div></div>'
+ root.innerHTML=`<section class="setup glass">
+ <div class="flex">${heading('人机对战','MATCH SETUP')}${circle('home','返回主界面','close')}</div>
+ ${group('对局人数','n',[[2,'双人'],[3,'三人'],[4,'四人']])}
+ <p>你与 ${n-1} 名电脑对战　·　每人 ${normalLimit(n)} 回合　·　编队上限 ${baseCapacity({n})} 人</p>
+ ${group('电脑打法','style',styles.map((v,i)=>[i,v]))}
+ ${group('组牌方式','pool',[['packs','阵营组局'],['all','全部 96 张']])}
+ <div class="roster">${packs?'<div class="flex"><small>本局 '+poolFor(packs).length+' 张主牌</small>'+button('reroll','↻　换一组','link')+'</div>'+packNames(packs):'全部主牌共同洗混，所有阵营均可登场。'}</div>
+ <div class="flex"><p>六留四 · 随机先手 · 无星神</p>${button('start','开始对战 '+icon('arrow'),'primary')}</div>
+ </section>`
+}
+function show(title,body,cls='',back=false){
+ clearTimeout(timer);popup.className=cls
+ popup.innerHTML='<header class="flex">'+(back?circle('back','返回'):'')+'<h2>'+title+'</h2>'+circle('close','关闭')+'</header><div class="inside">'+body+'</div>'
+ popup.scrollTop=0
+ if(!popup.open)popup.showModal()
+}
+let previous=null
+function preview(i){
+ previous=popup.open?{html:popup.innerHTML,cls:popup.className,scroll:popup.scrollTop,query:popup.querySelector(".discard-query")?.value}:null
+ show(cn(i),markDetails(scene==='play'||scene==='result'?view:null,i,true)+art(i),'zoom',!!previous)
+}
+function gallery(ids){return '<div class="gallery">'+ids.map(i=>button('zoom',art(i,true),'mini',i)).join('')+'</div>'}
+function library(){
+ filter='';tab='全部'
+ show('卡牌图鉴','<div class="filters"><input type="search" id="filter" placeholder="搜索角色、命途、阵营或技能" autocomplete="off"><select id="category" aria-label="卡牌类型">'+['全部','角色','星神','衍生物'].map(v=>'<option>'+v+'</option>').join('')+'</select></div><div id="list"></div>','wide')
+ listCards()
+}
+function listCards(){
+ const ids=C.slice(1).filter(c=>(tab==='全部'||c.kind===tab)&&[c.name,c.path,c.element,...c.tags,...c.skills].join(' ').toLowerCase().includes(filter.toLowerCase())).map(c=>c.id)
+ byId('list').innerHTML='<p>'+ids.length+' 张卡牌</p>'+gallery(ids)
+}
+function rules(){
+ const blocks=RULES.split('## ').slice(1).map(b=>{const [t,...lines]=b.trim().split('\n');return '<details><summary>'+t+'</summary>'+lines.filter(Boolean).map(l=>ruleLine(l,escapeText)).join('')+'</details>'})
+ show('游戏规则 · 1.4','<article><strong>收集队员，在终局取得最高战力，或集齐同行阵容直接获胜。</strong><p>起手六张弃两张。每回合选择入场、寻访、接应或跳过。只有从手牌打出才发动战技。跳过会让手牌补满空位，并结束你在本局的行动。</p><p>拖手牌到自己的编队可入场。拖主牌堆到手牌可寻访，拖弃牌堆顶到自己的编队可接应。拖出高亮区松开或按 Esc 取消。</p><p>角色修订版新增独立的衣匠。「连携」提示两名搭档在场，实际收益仍按卡面时机结算。</p><p>人机对战自动结算，星神和轮抽可在同桌试玩中手动使用。</p>'+blocks.pop()+blocks.join('')+'</article>')
+}
+function save(){
+ saved={s,job,marked,selected,config}
+ storeLocal(saveKey,saved)
+}
+function start(){
+ switchTo('play')
+ const {n,pool,style}=config
+ s=Duel.create(n,config.seed,pool==='packs'?randomPacks(n,config.seed):null,style)
+ job=null;selected=s.players[0].hand[0];marked=[];lastMove=0;save();update()
+}
+function resume(){
+ switchTo('play');({s,job,marked,selected}=saved);config=saved.config||config;lastMove=s.step
+ const legacy=!s.addedElements
+ s.addedElements??={}
+ s.players.forEach((p,i)=>p.seat=i)
+ if((upgradeSupply(s)||legacy)&&job){
+  job=null
+  note('角色技能已更新，本次未结算的行动请重新选择')
+ }
+ update()
+}
+function schedule(){
+ clearTimeout(timer)
+ if(scene!=='play'||popup.open||question||s.phase==='end'||s.turn===0)return
+ timer=setTimeout(()=>{
+  if(document.hidden){schedule();return}
+  play(Duel.decide(s))
+ },s.phase==='draft'?60:settings.speed===1?1050:300)
+}
+function play(cmd){job={cmd,answers:[]};update()}
+function update(){
+ question=null;view=s
+ if(job){
+  const r=Duel.run(s,job.cmd,job.answers)
+  view=r.state
+  if(r.question)question=r.question
+  else{
+   s=view;job=null
+   if(s.step!==lastMove&&s.turn===0&&s.phase==='action'){clickSound(true);lastMove=s.step}
+  }
+ }
+ if(!selected||!view.players[0].hand.includes(selected))selected=view.players[0].hand[0]||view.players[0].team.at(-1)
+ save()
+ if(s.phase==='end'&&!job){results();return}
+ render();schedule()
+}
+function topbar(){
+ return '<div class="toolbar flex"><div>'+circle('home','保存并返回主界面')+'<b>指尖寰宇</b></div>'+Piles.bar(view)+'<div>'+circle('log','对局记录','clock')+circle('rules','规则','book')+button('speed',icon('speed')+settings.speed+'×','quiet')+controls()+'</div></div>'
+}
+function crewProgress(){
+ const p=view.players[0],t=p.team,heroes=trailblazers.filter(id=>live(view,p,id))
+ if(!heroes.length)return ''
+ function slots(i){
+  const guests=t.filter(x=>x!==i&&tag(x,C[i].tags[1],view))
+  const trials=[null,...guests].map(g=>[...trainSeats.map(group=>group.some(x=>x!==g&&t.includes(x))),!!g])
+  return trials.sort((a,b)=>b.filter(Boolean).length-a.filter(Boolean).length)[0]
+ }
+ const id=heroes.sort((a,b)=>slots(b).filter(Boolean).length-slots(a).filter(Boolean).length)[0]
+ const ok=slots(id)
+ return '<div class="crew"><b>同行　'+(1+ok.filter(Boolean).length)+' / 5</b>'+['丹恒','三月七','姬子或瓦尔特',C[id].tags[1]].map((n,i)=>'<span class="'+(ok[i]?'ok':'')+'">'+(ok[i]?'✓ ':'◇ ')+n+'</span>').join('')+'</div>'
+}
+function details(i){
+ if(!i)return ''
+ const owner=view.players.find(p=>p.team.includes(i)),current=owner?score(view,owner).values[i]:null
+ const pair=owner&&bond(view,owner,i)
+ const link=pair?'<p class="bloom">✦ '+pair+'</p>':''
+ return crewProgress()+'<div class="bigcard">'+button('zoom',art(i),'mini',i)+'</div><div class="cardtext"><h3>'+cn(i)+(owner?'　<em>'+current+' 战力</em>':'')+'</h3>'+markDetails(view,i)+link+'<small>'+[...pathsOf(view,i),C[i].element,...C[i].tags].filter(Boolean).join(' · ')+'</small>'+C[i].skills.map(t=>'<p>'+t+'</p>').join('')+'</div>'
+}
+function handcard(i,op='pick',status='',label=''){
+ return button(op,art(i)+(label?'<strong>'+label+'</strong>':''),'handcard '+status,i)
+}
+function seat(q,k,winner=false){
+ const sc=score(view,q),cap=capacity(view,q),own=k===0
+ const pieces=q.team.map(i=>{
+  const marks=bond(view,q,i)?'连携':''
+  return button('zoom',art(i)+markBadge(view,i)+'<b>'+sc.values[i]+'</b><span>'+cn(i)+'</span>'+(marks?'<u>'+marks+'</u>':''),'piece',i)
+ }).join('')+Array.from({length:Math.max(0,cap-q.team.length)},()=>'<div class="slot">✧</div>').join('')
+ return `<section class="seat ${own?'mine':''} ${winner?'winner':scene==='play'&&view.turn===k&&!q.passes?'playing':''}">
+ <div class="seatTitle"><h3>${q.title}</h3><small>${winner?'✦ 获胜':q.passes?'已跳过':own?'我的编队':'电脑 · '+styles[q.style]}</small><strong>${sc.total}<small> 战力</small></strong>
+ <small>手牌 ${q.hand.length}　编队 ${q.team.length}/${cap}</small></div>
+ <div class="team" style="--cap:${Math.max(q.team.length,cap)}">${pieces}</div></section>`
+}
+function bindTableDrag(){
+ const find=selector=>root.querySelector(selector)
+ const bin=find('.bin-count')
+ if(question){
+  const pad=find('.drop-pad')
+  const pile=question.destination==='pile'?bin:question.destination==='bottom'?find('.stock-count'):null
+  if(pad)for(const card of root.querySelectorAll('.candidate [data-op=answer]')){
+   CardDrag.bind(card,[pad,pile],pad.dataset.action,()=>card.click())
+  }
+  return
+ }
+ if(job||s.turn!==0)return
+ if(s.phase==='draft'){
+  for(const card of root.querySelectorAll('.draft .handcard:not(.marked)')){
+   CardDrag.bind(card,[bin,find('.draft .flex')],'标记弃置',()=>card.click())
+  }
+  return
+ }
+ if(s.phase!=='action')return
+ const team=find('.arena .mine')
+ for(const card of root.querySelectorAll('.arena .handcard')){
+  const id=+card.dataset.v
+  CardDrag.bind(card,[team,find('[data-op=play]')],'入场',()=>{
+   selected=id;clickSound();play(['play',id])
+  })
+ }
+ const draw=find('[data-op=draw]:enabled'),take=find('[data-op=take]:enabled')
+ if(draw)CardDrag.bind(find('.stock-count'),[find('.arena .hand'),draw],'寻访',()=>draw.click())
+ if(take)CardDrag.bind(bin,[team,take],'接应',()=>take.click())
+}
+function render(){
+ CardDrag.cancel()
+ const me=view.players[0],myTurn=s.turn===0&&!job,inDraft=s.phase==='draft'
+ const title=inDraft?'起手选牌':(myTurn?'你的回合':active(s).title+'的回合')
+ const log=view.history.at(-1)
+ const last=log?(log.step?view.players[log.actor].title+' · ':'')+log.text:''
+ const hint=myTurn&&s.step===1?'　·　拖动手牌到我的编队即可入场':''
+ const turn=active(s)
+ const subtitle=inDraft?(myTurn?'选出两张要弃置的牌':'电脑正在选择起手牌'):(s.extra?'额外回合':'第 '+(turn.round+1)+' / '+s.limit+' 回合')
+ const banner='<div class="flex banner"><h2>'+title+' <small>'+subtitle+'</small></h2>'+(!myTurn&&!question?'<i class="thinking">✦</i>':'')+'</div>'
+ const side='<aside id="detail">'+details(selected)+'</aside>'
+ const hand=me.hand.map(i=>handcard(i,'pick',marked.includes(i)?'marked':selected===i?'active':'',marked.includes(i)?'弃置':'')).join('')
+ const draft='<div class="draft glass">'+heading('选择起手牌','INITIAL DRAW')+'<p>点选或拖到弃牌堆，标记 <b>2 张</b> 要弃置的牌。再点一次可取消。</p><div class="hand">'+hand+'</div><div class="flex"><div>已选 <b>'+marked.length+' / 2</b></div>'+button('draft','确认留牌 '+icon('arrow'),'primary','',marked.length!==2)+'</div></div>'
+ const actions=button('play',icon('sword')+'入场','primary','',!myTurn||!me.hand.includes(selected))+button('draw',icon('cards')+'寻访','', '',!myTurn||!s.deck.length||s.players.filter(p=>!p.passes).length<=1)+button('take','接应'+(s.pile.length?' · '+cn(s.pile[0]):''),'','',!myTurn||!s.pile.length)+button('pass','跳过','', '',!myTurn)
+ const board='<div class="arena count'+s.n+'">'+banner+view.players.slice(1).map((p,i)=>seat(p,i+1)).join('')+'<div class="latest">'+last+hint+'</div>'+seat(me,0)+'<div class="hand">'+(hand||'<p>暂无手牌</p>')+'</div><div class="commands">'+actions+'</div></div>'
+ root.innerHTML=topbar()+'<div class="layout">'+(inDraft&&myTurn?draft:board)+side+'</div>'
+ if(question)promptChoice()
+ bindTableDrag()
+}
+function promptChoice(){
+ const {title,items,labels,optional,context}=question
+ const cards=items.map((x,i)=>{
+  if(labels)return button('answer',escapeText(labels[i]),'pickText',i)
+  const q=view.players.find(t=>t.team.includes(x))
+  const zone=q?q.title+' · '+score(view,q).values[x]+' 战力':view.pile.includes(x)?'弃牌堆':view.players[0].hand.includes(x)?'手牌':''
+  return '<div class="candidate">'+button('answer',art(x)+'<span>'+zone+'</span>'+markDetails(view,x),'mini',i)+button('inspect',icon('eye'),'peek',x)+'</div>'
+ }).join('')
+ const action={hand:'加入手牌',pile:'弃置',team:'加入编队',bottom:'放回牌堆底'}[question.destination]||'确认选择'
+ const pad=labels?'':'<div class="drop-pad" data-action="'+action+'">点击卡牌或拖到这里'+action+'</div>'
+ const description=context?C[context].skills.find(x=>x.startsWith('战技')):''
+ root.insertAdjacentHTML('beforeend','<div class="veil"><section class="choice glass"><h2>'+title+'</h2><p>'+(description||'选择一项继续本次行动')+'</p><div class="choices '+(labels?'plain':'')+'">'+cards+'</div>'+pad+'<div class="row">'+(optional?button('skip','不发动 / 停止选择','primary'):'')+button('home','保存并返回','link')+'</div></section></div>')
+}
+function results(){
+ switchTo('result')
+ const {ids,totals,special}=Duel.winners(s)
+ const title=ids.includes(0)?ids.length>1?'并列获胜':'胜利':'惜败'
+ const why=ids.map(i=>s.players[i].title).join('、')+(special?'集齐同行阵容，直接获胜':'以 '+totals[ids[0]]+' 点战力'+(ids.length>1?'并列获胜':'获胜'))
+ const ranks=s.players.map((q,i)=>i).sort((a,b)=>Number(ids.includes(b))-Number(ids.includes(a))||totals[b]-totals[a])
+ root.innerHTML='<section class="result glass">'+Piles.bar(view)+heading(title,special?'同行达成　✦　SPECIAL VICTORY':'终局战力　✦　FINAL SCORE')+'<p class="why">'+why+'</p>'+ranks.map(i=>seat(s.players[i],i,ids.includes(i))).join('')+'<div class="row">'+button('home','返回主界面')+button('log','对局记录')+button('again','再来一局','primary')+'</div></section>'
+}
+
+function closePanel(){popup.close();schedule()}
+popup.addEventListener('cancel',()=>setTimeout(schedule))
+popup.addEventListener('click',e=>{if(e.target===popup){const r=popup.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)closePanel()}})
+document.addEventListener('input',e=>{
+ if(e.target.id==='filter'){filter=e.target.value.trim();listCards()}
+ if(e.target.id==='category'){tab=e.target.value;listCards()}
+})
+function hover(e){
+ const b=e.target.closest('[data-op="pick"],.piece')
+ if(b&&byId('detail')&&!question)byId('detail').innerHTML=details(+b.dataset.v)
+}
+root.addEventListener('pointerover',hover)
+root.addEventListener('focusin',hover)
+root.addEventListener('pointerout',e=>{
+ const b=e.target.closest('[data-op="pick"],.piece')
+ if(b&&!b.contains(e.relatedTarget)&&byId('detail')&&!question)byId('detail').innerHTML=details(selected)
+})
+document.addEventListener('click',async e=>{
+ const el=e.target.closest('button[data-op]')
+ if(!el||el.disabled)return
+ const op=el.dataset.op,v=el.dataset.v,i=+v
+ clickSound()
+ if(op==='sound'){settings.sound=!settings.sound;storeLocal(prefs,settings);el.outerHTML=circle('sound',settings.sound?'关闭音效':'开启音效',settings.sound?'sound':'silent');return}
+ if(op==='full'){try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{note('请使用浏览器全屏功能')}return}
+ if(op==='home')return home()
+ if(op==='close')return closePanel()
+ if(op==='back'&&previous){popup.innerHTML=previous.html;popup.className=previous.cls;if(previous.query)popup.querySelector('.discard-query').value=previous.query;popup.scrollTop=previous.scroll;if(byId('filter')){byId('filter').value=filter;byId('category').value=tab}previous=null;return}
+ if(op==='credits')return show('关于《指尖寰宇》','<article class="credits"><p>《指尖寰宇》是 Keyan Zhang 制作的非官方同人桌游，仅供免费试玩与交流，不作商业用途。</p><p>本作使用的角色名称、形象、立绘、图标和背景等素材来自米哈游《崩坏：星穹铁道》。相关素材及联动内容的权利归米哈游及各自权利人所有。</p><p>桌游规则、卡牌数值和技能效果为同人设计，与原作游戏内容有所不同。</p></article>')
+ if(op==='rules')return rules()
+ if(op==='library')return library()
+ if(op==='zoom'||op==='inspect')return preview(i)
+ if(op==='resume')return resume()
+ if(op==='setup')return configure(true)
+ if(op==='reroll')return configure(true)
+ if(['pool','style','n'].includes(op)){config[op]=op==='pool'?v:i;return configure()}
+ if(op==='start'&&saved?.s?.phase&&saved.s.phase!=='end')return show('开始新对局','<p>当前保存的对局将被替换。</p><div class="row">'+button('close','返回')+button('replace','确认开始','primary')+'</div>')
+ if(['start','replace'].includes(op))return start()
+ if(op==='again'){config.seed=seed();return start()}
+ if(op==='speed'){settings.speed=settings.speed===1?3:1;storeLocal(prefs,settings);el.innerHTML=icon('speed')+settings.speed+'×';return schedule()}
+ if(op==='packs')return show('主牌堆剩余 '+view.deck.length+' 张','<p>本局全部主牌名单，含已发出和弃置的牌。下方顺序与抽牌顺序无关。</p><p>'+(view.packs?packNames(view.packs):'全部主牌')+'　·　种子 '+view.seed+'</p>'+gallery(view.packs?poolFor(view.packs):main),'wide')
+ if(op==='pile')return show(Piles.title(view),Piles.panel(view),'pile-dialog')
+ if(op==='log')return show('对局记录',s.history.slice().reverse().map(r=>'<p><b>'+ (r.step?r.step+'　'+s.players[r.actor].title+'　':'')+'</b>'+r.text+'</p>').join('')||'<p>正在选择起手牌</p>')
+ if(op==='answer'||op==='skip'){job.answers.push(op==='skip'?null:question.items[i]);return update()}
+ if(op==='pick'){
+  if(s.phase==='draft'&&s.turn===0){
+   if(marked.includes(i))marked=marked.filter(x=>x!==i)
+   else if(marked.length===2){note('已选两张，点选已标记的牌可取消');return}
+   else marked.push(i)
+  }else if(selected===i||s.turn!==0)return preview(i)
+  selected=i;save();render();return
+ }
+ if(op==='draft'){
+  for(const x of marked)s=Duel.run(s,['draft',x]).state
+  marked=[];return update()
+ }
+ if(op==='play')return play(['play',selected])
+ if(op==='draw'||op==='take')return play([op])
+ if(op==='pass')return show('确定跳过本局剩余回合？','<p>手牌将依次加入编队，直到满编。此后你不再行动，对手也无法再用战技指定你。</p><div class="row">'+button('close','继续行动')+button('confirm','确认跳过','primary')+'</div>')
+ if(op==='confirm'){popup.close();return play(['pass'])}
+})
+home()
